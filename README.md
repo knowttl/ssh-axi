@@ -291,8 +291,12 @@ pnpm test
 pnpm pack --pack-destination /absolute/artifacts
 ```
 
-Tests generate disposable keys and run all test descendants inside a Linux network namespace with loopback only.
-They require `unshare`, `ip`, `mount` and `tar`, and never fall back to unrestricted networking.
+Tests generate disposable keys and run all test descendants inside a Linux network namespace with loopback only and a private `/tmp`.
+`scripts/netns.ts` uses `unshare` with `ip` and `mount` when the host allows unprivileged user namespaces; Ubuntu 24.04 restricts them by default.
+Otherwise it runs the tests in a `docker run --network none` container built from `scripts/netns.Dockerfile` with the pinned Node and pnpm versions, using the local pnpm store.
+Without either, it reports `netns: skipped` with the reason and runs nothing, so tests never fall back to unrestricted networking.
+Set `SSH_AXI_TEST_REQUIRE_NETNS=1` to fail instead, as the no-mistakes test step does.
+Tests also require `tar`.
 Test preparation packs the local package and installs it offline into a clean prefix inside network isolation.
 Run `pnpm install --frozen-lockfile` first to populate the local dependency store.
 Test preparation reuses the project lockfile so offline installation does not require cached registry metadata.

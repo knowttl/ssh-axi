@@ -1,4 +1,6 @@
 no_ci: true
+commands:
+  test: SSH_AXI_TEST_REQUIRE_NETNS=1 pnpm test
 review:
   path_instructions:
     - path: "**"
