@@ -291,20 +291,20 @@ pnpm test
 pnpm pack --pack-destination /absolute/artifacts
 ```
 
-Tests generate disposable keys and run all test descendants inside a Linux network namespace with loopback only and a private `/tmp`.
-`scripts/netns.ts` uses `unshare` with `ip` and `mount` when the host allows unprivileged user namespaces; Ubuntu 24.04 restricts them by default.
-Otherwise it runs the tests in a `docker run --network none` container built from `scripts/netns.Dockerfile` with the pinned Node and pnpm versions, using the local pnpm store.
-Without either, it reports `netns: skipped` with the reason and runs nothing, so tests never fall back to unrestricted networking.
-Set `SSH_AXI_TEST_REQUIRE_NETNS=1` to fail instead, as the no-mistakes test step does.
-Tests also require `tar`.
-Test preparation packs the local package and installs it offline into a clean prefix inside network isolation.
+Both `pnpm test` and `pnpm verify:journey` generate disposable keys and run the test workload with loopback-only networking and a private `/tmp`.
+On Linux, `scripts/netns.ts` first tries `unshare` with `ip` and `mount`, and the tests in that tier use the host's `tar`.
+If that setup fails, as it can on Ubuntu 24.04 with AppArmor restrictions, the wrapper tries Docker with `--network none` and a private `/tmp`.
+The Docker tier uses the Node and pnpm versions pinned in `scripts/netns.Dockerfile` and mounts the local pnpm store and metadata cache when present.
+If neither tier is available, the wrapper prints `netns: skipped` with the reason and exits successfully without running the test workload.
+Set `SSH_AXI_TEST_REQUIRE_NETNS=1` to make the wrapper print `netns: unavailable` and exit with status 2, as the no-mistakes test step does.
+Test preparation packs the local package and installs it offline into a clean prefix inside network isolation, reusing the project lockfile.
 Run `pnpm install --frozen-lockfile` first to populate the local dependency store.
-Test preparation reuses the project lockfile so offline installation does not require cached registry metadata.
 The package-contract checks verify the archive allowlist, installed bin help/version, and published admission entry points without an Artium fixture.
 The default suite verifies a reproducible tarball installed into a clean prefix and explicitly skips Artium unless a fixture is provided.
 To iterate on selected tests with the same package preparation and network isolation, run `pnpm test test/package-contract.test.ts`.
 
 The opt-in journey requires an exported, admitted Artium fixture with its dependencies installed.
+The Docker tier resolves a relative `ARTIUM_FIXTURE_ROOT` from the caller's working directory and makes the fixture available at its absolute path in the container.
 The fixture harness seeds minimal pre-existing hosts directly in its disposable database and exercises administration changes through public administration; no fixture-seeding route exists in the product.
 
 ```sh

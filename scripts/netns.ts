@@ -14,7 +14,7 @@ const unshareArgs = ['-Urnm', '--', 'sh', '-c',
 const failure = (binary: string, args: string[], input?: Buffer): string | undefined => {
   const result = spawnSync(binary, args, { input, encoding: 'utf8', stdio: ['pipe', 'pipe', input ? 'inherit' : 'pipe'] })
   if (result.status === 0) return undefined
-  return result.error?.message ?? (result.stderr?.trim().split('\n').at(-1) || `${binary} exited with status ${result.status}`)
+  return result.error?.message ?? (result.stderr?.trim().split('\n')[0] || `${binary} exited with status ${result.status}`)
 }
 const finish = (tier: string, result: SpawnSyncReturns<Buffer>): undefined => {
   if (result.error) console.error(`netns: ${tier}: ${result.error.message}`)
