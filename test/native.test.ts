@@ -65,9 +65,9 @@ test('hosted exec help describes the requested command without selecting credent
   })
   let stdout = ''
   child.stdout!.on('data', chunk => { stdout += String(chunk) })
-  const exited = new Promise<number | null>(resolve => child.once('exit', resolve))
+  const closed = new Promise<number | null>(resolve => child.once('close', resolve))
   child.send({ revision: 1, hosts: [] })
-  assert.equal(await exited, 0, stdout)
+  assert.equal(await closed, 0, stdout)
   const help = JSON.parse(stdout)
   assert.equal(help.description, commands.exec!.description)
   assert.match(help.flags, /--command <value>/)
@@ -360,10 +360,10 @@ async function hostedExecution(profile: Parameters<typeof configuration>[1][stri
     })
     let stdout = ''
     child.stdout!.on('data', chunk => { stdout += String(chunk) })
-    const exited = new Promise<number | null>(resolve => child.once('exit', resolve))
+    const closed = new Promise<number | null>(resolve => child.once('close', resolve))
     child.send({ revision: 1, hosts: [{ id: 'lab', address: '127.0.0.1', port: 22, username: 'ordinary' }],
       execution: { command, timeout: 60, outputLimit: 65536 } })
-    return { code: await exited, value: JSON.parse(stdout) }
+    return { code: await closed, value: JSON.parse(stdout) }
   } finally { await privateHome.close() }
 }
 
