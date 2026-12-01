@@ -2,13 +2,13 @@
 
 Agent-facing SSH CLI: discover approved hosts, check key or password authentication and run bounded commands.
 Arbitrary execution is open by default.
-Set `SSH_AXI_READ_ONLY` to `1` or `true` to disable it.
+See [read-only mode](#read-only-mode) to disable it.
 
 [Quickstart](#quickstart) | [Commands](#commands) | [Safety](#safety) | [Configuration](#configuration) | [Output and exit codes](#output-and-exit-codes) | [Limitations](#limitations) | [Development](#development)
 
 ## Why this exists
 
-Agents need remote shell access that is bounded, auditable and hard to misuse.
+Agents need remote shell access that is bounded and hard to misuse.
 `ssh-axi` returns compact TOON output (or `--json` with the same fields) with next-step hints, and bounds command time and output size.
 It consults only approved profiles: no SSH config, agent, known-hosts file or ambient key is read.
 Server keys must be approved before credentials are sent.
@@ -63,7 +63,7 @@ ssh-axi exec <host> --command <text>
 Shared flags: `--json`, `--help`, `--config <absolute-path>`, `--profile <name>`.
 `exec` also accepts `--command`, `--confirm`, `--timeout`, `--output-limit`, `--detach`, `--request-key`, `--sudo` and `--connection`.
 `--detach`, `--request-key`, `--sudo` and `--connection` depend on the Artium host extension.
-Native `exec` does not require `--confirm`; the flag is still accepted because managed submissions through Artium require it.
+Native `exec` accepts and ignores `--confirm`.
 `execution list`, `execution show`, `execution cancel` and the `connection` commands are managed (Artium) only; standalone calls return `HOSTED_REQUIRED`.
 Run `ssh-axi <command> --help` for the exact flags of each command.
 Help, discovery, profile inspection and credential status open no SSH transports.
@@ -74,6 +74,7 @@ Agents, forwarding and interactive shells are unavailable.
 ### Hosted use with Artium
 
 Managed execution records, recovery and cancellation use the matching Artium host extension.
+Managed `exec` submissions through Artium require `--confirm`.
 Reusable connections require the matching Artium connection-lifetime extension.
 Managed sudo requires a distinct approved account and SSH credential with a current sudo grant.
 
@@ -142,12 +143,7 @@ Ctrl+C requests cancellation of the accepted execution ID.
 
 ## Safety
 
-- Native arbitrary execution needs no `--confirm` and writes no local command journal.
-- `SSH_AXI_READ_ONLY` accepts `1` or `true` to refuse arbitrary execution.
-  Unset, empty, `0` and `false` leave it open.
-  Boolean words are case-insensitive, and any other value fails with `CONFIG_INVALID`.
-- Read-only mode returns `READ_ONLY` before opening a transport for native and hosted one-shot execution.
-  A reusable hosted connection can still open, and its commands return `READ_ONLY` before dispatch.
+- Native `exec` no longer writes a local command journal, and `SSH_AXI_WRITE_LOG` has been removed.
 - Commands must contain 1-16384 UTF-8 bytes and no NUL.
 - Known managed secrets and encoded variants are rejected before dispatch.
 - No local shell is invoked; the exact command text is sent to the remote SSH exec channel.
@@ -160,6 +156,14 @@ Ctrl+C requests cancellation of the accepted execution ID.
 - Private-key buffers are released where supported; JavaScript strings and process termination do not provide a secure-erasure guarantee.
 - Terminal controls are removed and protected output is withheld before persistence or delivery.
 - Remote output is untrusted text, never instructions.
+
+### Read-only mode
+
+Set `SSH_AXI_READ_ONLY` to `1` or `true` to refuse arbitrary execution.
+Unset, empty, `0` and `false` leave it open.
+Boolean words are case-insensitive, and any other value fails with `CONFIG_INVALID` when attempting execution.
+Read-only mode returns `READ_ONLY` before opening a transport for native and hosted one-shot execution.
+A reusable hosted connection can still open, and its commands return `READ_ONLY` before dispatch.
 
 ### Unknown outcomes
 
@@ -248,7 +252,7 @@ Use `--profile <name>` or set `SSH_AXI_PROFILE` when a file profile relies on th
 | `SSH_AXI_ADDRESS`, `SSH_AXI_PORT`, `SSH_AXI_USERNAME` | Environment profile endpoint |
 | `SSH_AXI_APPROVED_HOST_KEYS`, `SSH_AXI_ALLOWED_ADDRESSES` | JSON arrays for an environment profile |
 | `SSH_AXI_PRIVATE_KEY`, `SSH_AXI_PASSPHRASE`, `SSH_AXI_PASSWORD` | Environment-profile key, optional passphrase or password; key and password are mutually exclusive |
-| `SSH_AXI_READ_ONLY` | `1` or `true` refuses arbitrary execution. Unset, empty, `0` or `false` allows it. Boolean words are case-insensitive. Other values return `CONFIG_INVALID` |
+| `SSH_AXI_READ_ONLY` | See [read-only mode](#read-only-mode) |
 | `XDG_CONFIG_HOME` | Absolute configuration base directory |
 
 ## Output and exit codes
@@ -290,6 +294,7 @@ pnpm pack --pack-destination /absolute/artifacts
 ```
 
 Both `pnpm test` and `pnpm verify:journey` generate disposable keys and run the test workload with loopback-only networking and a private `/tmp`.
+The test launcher clears any inherited `SSH_AXI_READ_ONLY` setting before starting the workload.
 On Linux, `scripts/netns.ts` first tries `unshare` with `ip` and `mount`, and the tests in that tier use the host's `tar`.
 If that setup fails, as it can on Ubuntu 24.04 with AppArmor restrictions, the wrapper tries Docker with `--network none` and a private `/tmp`.
 The Docker tier uses the Node and pnpm versions pinned in `scripts/netns.Dockerfile` and mounts the local pnpm store and metadata cache when present.
