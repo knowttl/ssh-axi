@@ -88,7 +88,7 @@ export function run(executable: string, args: string[], env: NodeJS.ProcessEnv, 
     child.stdout.on('data', chunk => { stdout += String(chunk) })
     child.stderr.on('data', chunk => { stderr += String(chunk) })
     child.once('error', reject)
-    child.once('exit', code => resolve({ code, stdout, stderr }))
+    child.once('close', code => resolve({ code, stdout, stderr }))
   })
 }
 

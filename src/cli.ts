@@ -2,11 +2,10 @@ import { encode } from '@toon-format/toon'
 import { homedir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { resolve } from 'node:path'
-import { closeSync } from 'node:fs'
 import { configPath, loadConfiguration, selectProfile, profileSecrets, type Profile } from './profile.js'
 import { doctor } from './doctor.js'
 import { SshError } from './errors.js'
-import { executeNative, openWriteJournal } from './native-execution.js'
+import { executeNative } from './native-execution.js'
 
 import { commandHelp, parseArguments } from './arguments.js'
 
@@ -30,7 +29,7 @@ export async function main(args: readonly string[]): Promise<void> {
     if (['', 'host list', 'profile list'].includes(parsed.command)) {
       const hosts = Object.entries(config.profiles).map(([name, profile]) => projection(name, profile))
       output({ ...(parsed.command === '' ? { bin: resolve(fileURLToPath(new URL('./main.js', import.meta.url))).replace(homedir(), '~'),
-        description: 'Discover approved SSH hosts and run confirmed bounded commands.' } : {}),
+        description: 'Discover approved SSH hosts and run bounded commands.' } : {}),
         hosts, count: hosts.length, ...(hosts.length ? {} : { message: 'No configured hosts found.' }),
         help: hosts.length ? ['ssh-axi host show <host>', 'ssh-axi doctor <host>'] : ['ssh-axi config path', 'ssh-axi profile list --help'] })
       return
@@ -53,7 +52,6 @@ export async function main(args: readonly string[]): Promise<void> {
         ...Object.fromEntries(secrets.map(secret => [`${secret.name}Source`, secret.source])), network: 'not checked' })
       return
     }
-    closeSync(openWriteJournal())
     output({ host: selected.name, ...await doctor(selected.profile), commandsExecuted: 0 })
   } catch (error) {
     const safe = error instanceof SshError ? error : new SshError('INTERNAL_ERROR', 'The SSH operation failed.')

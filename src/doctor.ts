@@ -3,7 +3,7 @@ import { mkdtemp, mkdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { SshError } from './errors.js'
-import { type Profile, profileSecrets } from './profile.js'
+import { assertWritable, type Profile, profileSecrets } from './profile.js'
 import { OUTPUT_FLOOD, OUTPUT_WITHHELD, type ExecutionResult, type ExecutionSettings } from './authenticate.js'
 import { checkCommand, containsSecret, secretPatterns } from './output.js'
 
@@ -14,6 +14,7 @@ export async function doctor(profile: Profile): Promise<{ authenticated: true, a
 }
 
 export async function executeCommand(profile: Profile, settings: ExecutionSettings, signal?: AbortSignal): Promise<ExecutionResult> {
+  assertWritable()
   return supervise(profile, settings, signal) as Promise<ExecutionResult>
 }
 

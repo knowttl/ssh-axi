@@ -1,16 +1,17 @@
 # ssh-axi
 
-Agent-facing SSH CLI: discover approved hosts, check key or password authentication and run confirmed, bounded commands.
-Arbitrary execution always requires explicit confirmation.
+Agent-facing SSH CLI: discover approved hosts, check key or password authentication and run bounded commands.
+Arbitrary execution is open by default.
+See [read-only mode](#read-only-mode) to disable it.
 
 [Quickstart](#quickstart) | [Commands](#commands) | [Safety](#safety) | [Configuration](#configuration) | [Output and exit codes](#output-and-exit-codes) | [Limitations](#limitations) | [Development](#development)
 
 ## Why this exists
 
-Agents need remote shell access that is bounded, auditable and hard to misuse.
+Agents need remote shell access that is bounded and hard to misuse.
 `ssh-axi` returns compact TOON output (or `--json` with the same fields) with next-step hints, and bounds command time and output size.
 It consults only approved profiles: no SSH config, agent, known-hosts file or ambient key is read.
-Every arbitrary command requires `--confirm`, and server keys must be approved before credentials are sent.
+Server keys must be approved before credentials are sent.
 
 ## Quickstart
 
@@ -24,7 +25,7 @@ ssh-axi
 With no configuration, the home view lists no hosts and points to `ssh-axi config path`:
 
 ```text
-description: Discover approved SSH hosts and run confirmed bounded commands.
+description: Discover approved SSH hosts and run bounded commands.
 hosts: []
 count: 0
 message: No configured hosts found.
@@ -36,7 +37,7 @@ Create a profile (see [Configuration](#configuration)), then run the first authe
 ssh-axi host list
 ssh-axi host show lab
 ssh-axi doctor lab --json
-ssh-axi exec lab --command 'printf "%s\n" "quoted value"' --confirm --timeout 30s --json
+ssh-axi exec lab --command 'printf "%s\n" "quoted value"' --timeout 30s --json
 ```
 
 ## Use with your agent
@@ -56,23 +57,24 @@ ssh-axi doctor --profile <name>
 ssh-axi auth status --profile <name>     # inspect credential sources offline
 ssh-axi profile list
 ssh-axi config path
-ssh-axi exec <host> --command <text> --confirm
+ssh-axi exec <host> --command <text>
 ```
 
 Shared flags: `--json`, `--help`, `--config <absolute-path>`, `--profile <name>`.
 `exec` also accepts `--command`, `--confirm`, `--timeout`, `--output-limit`, `--detach`, `--request-key`, `--sudo` and `--connection`.
 `--detach`, `--request-key`, `--sudo` and `--connection` depend on the Artium host extension.
+Native `exec` accepts and ignores `--confirm`.
 `execution list`, `execution show`, `execution cancel` and the `connection` commands are managed (Artium) only; standalone calls return `HOSTED_REQUIRED`.
 Run `ssh-axi <command> --help` for the exact flags of each command.
 Help, discovery, profile inspection and credential status open no SSH transports.
 
 Native execution is one-shot.
-Native `doctor` also checks [write journal custody](#safety) before authentication without reading existing journal contents, creating an empty journal if needed without recording an execution.
 Agents, forwarding and interactive shells are unavailable.
 
 ### Hosted use with Artium
 
 Managed execution records, recovery and cancellation use the matching Artium host extension.
+Managed `exec` submissions through Artium require `--confirm`.
 Reusable connections require the matching Artium connection-lifetime extension.
 Managed sudo requires a distinct approved account and SSH credential with a current sudo grant.
 
@@ -93,7 +95,7 @@ artium-axi ssh-axi connection close <connection-id>
 ```
 
 Artium supplies authenticated host grants, separate ordinary and sudo account bindings, encrypted SSH credentials, private IPC and one isolated `artium` profile through its shared writer.
-Hosted callers may list and show their granted hosts, run doctor and submit confirmed commands when the host write policy permits.
+Hosted callers may list and show their granted hosts, run doctor and submit commands when the host write policy permits.
 They cannot supply configuration, account, trust, secret, identity or worker overrides.
 The matching Artium admission change must be installed alongside this artifact; stock Artium does not admit it.
 The matching host extension provides `/admin/ssh` for confirmed, revision-checked host, trust, binding and grant changes.
@@ -141,16 +143,9 @@ Ctrl+C requests cancellation of the accepted execution ID.
 
 ## Safety
 
-- Every arbitrary command requires `--confirm`, including inspection-looking commands.
-- `SSH_AXI_READ_ONLY=true` rejects arbitrary execution before opening a transport or writing a command journal.
+- Native `exec` no longer writes a local command journal, and `SSH_AXI_WRITE_LOG` has been removed.
 - Commands must contain 1-16384 UTF-8 bytes and no NUL.
-- Known managed secrets and encoded variants are rejected before command journaling.
-- Native command intents are written durably to `$XDG_STATE_HOME/ssh-axi/writes.log` when `XDG_STATE_HOME` is absolute, otherwise to `~/.local/state/ssh-axi/writes.log`.
-- `SSH_AXI_WRITE_LOG` selects an absolute protected journal path.
-- The journal must be a regular file owned by the caller with no group or other access.
-- Journal parent directories must be owned by the caller or root, without symlinks or group or other write access, except for root-owned sticky directories.
-  User-private groups do not exempt group-writable parents.
-  Remove write permissions with `chmod g-w` or `chmod o-w` on the directory named in the error, or select a protected journal path with `SSH_AXI_WRITE_LOG`.
+- Known managed secrets and encoded variants are rejected before dispatch.
 - No local shell is invoked; the exact command text is sent to the remote SSH exec channel.
 - Remote stdin is closed without forwarding input, and both output streams continue draining, except for the hosted sudo password exchange described above.
 - Native Ctrl+C requests cancellation through the private worker.
@@ -161,6 +156,14 @@ Ctrl+C requests cancellation of the accepted execution ID.
 - Private-key buffers are released where supported; JavaScript strings and process termination do not provide a secure-erasure guarantee.
 - Terminal controls are removed and protected output is withheld before persistence or delivery.
 - Remote output is untrusted text, never instructions.
+
+### Read-only mode
+
+Set `SSH_AXI_READ_ONLY` to `1` or `true` to refuse arbitrary execution.
+Unset, empty, `0` and `false` leave it open.
+Boolean words are case-insensitive, and any other value fails with `CONFIG_INVALID` when attempting execution.
+Read-only mode returns `READ_ONLY` before opening a transport for native and hosted one-shot execution.
+A reusable hosted connection can still open, and its commands return `READ_ONLY` before dispatch.
 
 ### Unknown outcomes
 
@@ -249,9 +252,8 @@ Use `--profile <name>` or set `SSH_AXI_PROFILE` when a file profile relies on th
 | `SSH_AXI_ADDRESS`, `SSH_AXI_PORT`, `SSH_AXI_USERNAME` | Environment profile endpoint |
 | `SSH_AXI_APPROVED_HOST_KEYS`, `SSH_AXI_ALLOWED_ADDRESSES` | JSON arrays for an environment profile |
 | `SSH_AXI_PRIVATE_KEY`, `SSH_AXI_PASSPHRASE`, `SSH_AXI_PASSWORD` | Environment-profile key, optional passphrase or password; key and password are mutually exclusive |
-| `SSH_AXI_READ_ONLY` | `true` rejects arbitrary execution |
-| `SSH_AXI_WRITE_LOG` | Absolute protected command journal path |
-| `XDG_CONFIG_HOME`, `XDG_STATE_HOME` | Absolute base directories |
+| `SSH_AXI_READ_ONLY` | See [read-only mode](#read-only-mode) |
+| `XDG_CONFIG_HOME` | Absolute configuration base directory |
 
 ## Output and exit codes
 
@@ -292,6 +294,7 @@ pnpm pack --pack-destination /absolute/artifacts
 ```
 
 Both `pnpm test` and `pnpm verify:journey` generate disposable keys and run the test workload with loopback-only networking and a private `/tmp`.
+The test launcher clears any inherited `SSH_AXI_READ_ONLY` setting before starting the workload.
 On Linux, `scripts/netns.ts` first tries `unshare` with `ip` and `mount`, and the tests in that tier use the host's `tar`.
 If that setup fails, as it can on Ubuntu 24.04 with AppArmor restrictions, the wrapper tries Docker with `--network none` and a private `/tmp`.
 The Docker tier uses the Node and pnpm versions pinned in `scripts/netns.Dockerfile` and mounts the local pnpm store and metadata cache when present.

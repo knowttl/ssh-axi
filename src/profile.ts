@@ -149,3 +149,10 @@ export function resolveSecret(reference: SecretRef | undefined, fallback: string
   }
   return value
 }
+
+export function assertWritable(): void {
+  const value = process.env.SSH_AXI_READ_ONLY?.toLowerCase()
+  if (value === undefined || value === '' || value === '0' || value === 'false') return
+  if (value === '1' || value === 'true') throw new SshError('READ_ONLY', 'Arbitrary execution is disabled because SSH_AXI_READ_ONLY is set.')
+  throw new SshError('CONFIG_INVALID', 'SSH_AXI_READ_ONLY must be 1, true, 0 or false.')
+}

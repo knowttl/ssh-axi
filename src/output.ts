@@ -21,7 +21,7 @@ export function checkCommand(command: string, secrets: readonly string[]): void 
   if (command.includes('\0') || Buffer.byteLength(command) > 16 * 1024 || !command.length) {
     throw new SshError('COMMAND_INVALID', 'Commands must contain 1-16384 UTF-8 bytes and no NUL.', 2)
   }
-  if (containsSecret(command, secretPatterns(secrets))) throw new SshError('SECRET_IN_COMMAND', 'Command contains protected material; nothing was journaled or dispatched.')
+  if (containsSecret(command, secretPatterns(secrets))) throw new SshError('SECRET_IN_COMMAND', 'Command contains protected material. The command was not dispatched.')
 }
 
 export class Output {
