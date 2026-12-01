@@ -1,5 +1,5 @@
 import { openTransport, type ExecutionSettings } from './authenticate.js'
-import { configPath, loadConfiguration, selectProfile } from './profile.js'
+import { assertWritable, configPath, loadConfiguration, selectProfile } from './profile.js'
 import { SshError } from './errors.js'
 
 // Only the host can opt in through inherited IPC. It owns profile custody.
@@ -38,6 +38,7 @@ process.on('message', async (value: unknown) => {
       send({ id, ok: true, result: { authenticated: true, address: connection.address } })
       return
     }
+    assertWritable()
     if (!connection) throw new SshError('CONNECTION_CLOSED', 'Connection is not authenticated.')
     if (active) throw new SshError('CONNECTION_BUSY', 'A command is already active on this connection.')
     active = new AbortController()

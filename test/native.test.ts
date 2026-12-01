@@ -67,34 +67,7 @@ test('hosted exec help describes the requested command without selecting credent
   assert.equal(help.description, commands.exec!.description)
   assert.match(help.flags, /--command <value>/)
   assert.equal(help.defaults.timeout, '60s')
-  assert.ok(help.examples.every((example: string) => example.includes('exec <host> --command <text> --confirm')))
-})
-
-test('doctor and exec identify an insecure journal ancestor and accept a protected override', async () => {
-  const isolated = await temporary()
-  const server = await peer()
-  try {
-    const path = await configuration(isolated.root, { fixture: server.profile })
-    const local = join(isolated.root, '.local')
-    await mkdir(join(local, 'state'), { recursive: true, mode: 0o700 })
-    await chmod(local, 0o775)
-    const env = { HOME: isolated.root }
-    for (const args of [['doctor', 'fixture'], ['exec', 'fixture', '--command', 'true', '--confirm']]) {
-      const result = await cli([...args, '--config', path, '--json'], env)
-      assert.equal(result.code, 1, result.stdout)
-      const error = JSON.parse(result.stdout).error
-      assert.equal(error.code, 'CONFIG_INSECURE')
-      assert.ok(error.message.includes(local), error.message)
-      assert.match(error.message, /chmod g-w/)
-      assert.match(error.message, /SSH_AXI_WRITE_LOG/)
-    }
-    assert.equal(server.observations.transports, 0)
-    const journal = join(isolated.root, 'protected', 'writes.log')
-    const result = await cli(['doctor', 'fixture', '--config', path, '--json'], { ...env, SSH_AXI_WRITE_LOG: journal })
-    assert.equal(result.code, 0, result.stdout)
-    assert.equal(await readFile(journal, 'utf8'), '')
-    assert.equal(server.observations.commands, 0)
-  } finally { await server.close(); await isolated.close() }
+  assert.ok(help.examples.every((example: string) => example.includes('exec <host> --command <text>') && !example.includes('--confirm')))
 })
 
 test('installed version probes stay near the Node startup floor', async () => {
@@ -132,12 +105,12 @@ test('Linux protected-file credentials accept read-only keys and refuse redirect
   } finally { await server.close(); await isolated.close() }
 })
 
-async function connectionWorker(profile: Parameters<typeof configuration>[1][string]) {
+async function connectionWorker(profile: Parameters<typeof configuration>[1][string], extra: NodeJS.ProcessEnv = {}) {
   const privateHome = await temporary()
   await configuration(privateHome.root, { artium: profile })
   const child = fork(join(prefix, 'node_modules/@knowttl/ssh-axi/dist/connection-worker.js'), [], {
     execArgv: [], env: { HOME: privateHome.root, XDG_CONFIG_HOME: join(privateHome.root, 'config'),
-      TEST_PRIVATE_KEY: privateKey, TEST_PASSPHRASE: passphrase }, stdio: ['ignore', 'ignore', 'ignore', 'ipc'] })
+      TEST_PRIVATE_KEY: privateKey, TEST_PASSPHRASE: passphrase, ...extra }, stdio: ['ignore', 'ignore', 'ignore', 'ipc'] })
   const exited = new Promise<void>(resolve => child.once('exit', () => resolve()))
   let sequence = 0
   const request = (operation: string, settings?: unknown) => new Promise<{ ok: boolean, result: Partial<ExecutionResult>, error?: { code: string } }>(resolve => {
@@ -166,6 +139,18 @@ test('installed connection workers reuse separate transports and close only thei
     assert.deepEqual(identities, [1, 1, 2, 2])
     assert.equal(server.observations.transports, 2)
   } finally { await bob.close(); await alice.close(); await server.close() }
+})
+
+test('installed connection worker refuses commands when SSH_AXI_READ_ONLY is explicitly true', async () => {
+  const server = await peer(false, '127.0.0.1', 0, (_command, stream) => { stream.exit(0); stream.end() })
+  const worker = await connectionWorker(server.profile, { SSH_AXI_READ_ONLY: '1' })
+  try {
+    assert.equal((await worker.request('open')).ok, true)
+    const refused = await worker.request('exec', { command: 'fixture:refused', timeout: 60, outputLimit: 65536 })
+    assert.equal(refused.ok, false)
+    assert.equal(refused.error?.code, 'READ_ONLY')
+    assert.deepEqual(server.observations.commandBytes, [])
+  } finally { await worker.close(); await server.close() }
 })
 
 test('installed connection worker protects secrets on a later command after idle reuse', async () => {
@@ -295,7 +280,7 @@ for (const fixture of matrix) test(`installed doctor: ${fixture.case}`, async ()
   } finally { await server.close(); await isolated.close() }
 })
 
-test('installed exec preserves command bytes, separate streams and exit 7 without a local shell', async () => {
+test('installed exec sends the command without --confirm, preserves bytes and exit 7 and writes no journal', async () => {
   const command = `printf '%s' 'quoted " value' | cat > /never-created-by-local-shell; exit 7`
   const server = await peer(false, '127.0.0.1', 0, (_command, stream) => {
     stream.write('remote stdout\n'); stream.stderr.write('remote stderr\n'); stream.exit(7); stream.end()
@@ -303,7 +288,7 @@ test('installed exec preserves command bytes, separate streams and exit 7 withou
   const isolated = await temporary()
   try {
     const path = await configuration(isolated.root, { fixture: server.profile })
-    const result = await cli(['exec', 'fixture', '--command', command, '--confirm', '--config', path, '--json'], { XDG_STATE_HOME: isolated.root })
+    const result = await cli(['exec', 'fixture', '--command', command, '--config', path, '--json'], { XDG_STATE_HOME: isolated.root })
     assert.equal(result.code, 7, result.stdout + result.stderr)
     const value = JSON.parse(result.stdout)
     assert.equal(value.stdout.text, 'remote stdout\n')
@@ -311,26 +296,77 @@ test('installed exec preserves command bytes, separate streams and exit 7 withou
     assert.equal(value.remoteExit, 7)
     assert.equal(value.outcome, 'failed')
     assert.deepEqual(server.observations.commandBytes, [command])
-    const journal = await readFile(join(isolated.root, 'ssh-axi', 'writes.log'), 'utf8')
-    assert.equal(JSON.parse(journal).command, command)
-    assert.equal(JSON.parse(journal).id, value.id)
+    await assert.rejects(readFile(join(isolated.root, 'ssh-axi', 'writes.log')), { code: 'ENOENT' })
   } finally { await server.close(); await isolated.close() }
 })
 
-test('confirmation, read-only policy and secret command refusal occur before journal and transport', async () => {
+test('native exec is open unless SSH_AXI_READ_ONLY is explicitly true', async () => {
+  const server = await peer(false, '127.0.0.1', 0, (_command, stream) => { stream.exit(0); stream.end() })
+  const isolated = await temporary()
+  try {
+    const path = await configuration(isolated.root, { fixture: server.profile })
+    const exec = (command: string, extra: NodeJS.ProcessEnv = {}) => cli(['exec', 'fixture', '--command', command, '--config', path, '--json'], extra)
+    const open = [{}, { SSH_AXI_READ_ONLY: '' }, { SSH_AXI_READ_ONLY: '0' }, { SSH_AXI_READ_ONLY: 'false' }, { SSH_AXI_READ_ONLY: 'FALSE' }]
+    for (const [index, extra] of open.entries()) {
+      const result = await exec(`fixture:open-${index}`, extra)
+      assert.equal(result.code, 0, result.stdout + result.stderr)
+    }
+    const compatible = await cli(['exec', 'fixture', '--command', 'fixture:confirmed', '--confirm', '--config', path, '--json'])
+    assert.equal(compatible.code, 0, compatible.stdout + compatible.stderr)
+    assert.deepEqual(server.observations.commandBytes, [...open.keys()].map(index => `fixture:open-${index}`).concat('fixture:confirmed'))
+    assert.equal(server.observations.transports, 6)
+    for (const value of ['1', 'true', 'TRUE']) {
+      const refused = await exec('fixture:refused', { SSH_AXI_READ_ONLY: value })
+      assert.equal(refused.code, 1, refused.stdout)
+      assert.equal(JSON.parse(refused.stdout).error.code, 'READ_ONLY')
+    }
+    const invalid = await exec('fixture:refused', { SSH_AXI_READ_ONLY: 'yes' })
+    assert.equal(JSON.parse(invalid.stdout).error.code, 'CONFIG_INVALID')
+    assert.match(JSON.parse(invalid.stdout).error.message, /SSH_AXI_READ_ONLY must be 1, true, 0 or false/)
+    assert.equal(server.observations.transports, 6)
+  } finally { await server.close(); await isolated.close() }
+})
+
+test('secret command refusal occurs before transport', async () => {
   const server = await peer()
   const isolated = await temporary()
   try {
     const path = await configuration(isolated.root, { fixture: server.profile })
-    const base = ['exec', 'fixture', '--config', path, '--json']
-    const missing = await cli([...base, '--command', 'ls'], { XDG_STATE_HOME: isolated.root })
-    assert.equal(JSON.parse(missing.stdout).error.code, 'CONFIRM_REQUIRED')
-    const readOnly = await cli([...base, '--command', 'ls', '--confirm'], { XDG_STATE_HOME: isolated.root, SSH_AXI_READ_ONLY: 'true' })
-    assert.equal(JSON.parse(readOnly.stdout).error.code, 'READ_ONLY')
-    const secret = await cli([...base, '--command', `echo ${Buffer.from(passphrase).toString('base64')}`, '--confirm'], { XDG_STATE_HOME: isolated.root })
+    const secret = await cli(['exec', 'fixture', '--config', path, '--json', '--command', `echo ${Buffer.from(passphrase).toString('base64')}`])
     assert.equal(JSON.parse(secret.stdout).error.code, 'SECRET_IN_COMMAND')
     assert.doesNotMatch(secret.stdout + secret.stderr, /CANARY/)
     assert.equal(server.observations.transports, 0)
-    await assert.rejects(readFile(join(isolated.root, 'ssh-axi', 'writes.log')), { code: 'ENOENT' })
   } finally { await server.close(); await isolated.close() }
+})
+
+async function hostedExecution(profile: Parameters<typeof configuration>[1][string], command: string, extra: NodeJS.ProcessEnv = {}) {
+  const privateHome = await temporary()
+  try {
+    await configuration(privateHome.root, { artium: profile })
+    const child = fork(join(prefix, 'node_modules', '@knowttl', 'ssh-axi', 'dist', 'hosted.js'), ['exec', 'lab', '--confirm', '--json'], {
+      execArgv: [], env: { HOME: privateHome.root, XDG_CONFIG_HOME: join(privateHome.root, 'config'),
+        TEST_PRIVATE_KEY: privateKey, TEST_PASSPHRASE: passphrase, ...extra }, stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
+    })
+    let stdout = ''
+    child.stdout!.on('data', chunk => { stdout += String(chunk) })
+    const exited = new Promise<number | null>(resolve => child.once('exit', resolve))
+    child.send({ revision: 1, hosts: [{ id: 'lab', address: '127.0.0.1', port: 22, username: 'ordinary' }],
+      execution: { command, timeout: 60, outputLimit: 65536 } })
+    return { code: await exited, value: JSON.parse(stdout) }
+  } finally { await privateHome.close() }
+}
+
+test('hosted execution sends the command and refuses it only when SSH_AXI_READ_ONLY is explicitly true', async () => {
+  const server = await peer(false, '127.0.0.1', 0, (_command, stream) => { stream.write('hosted\n'); stream.exit(0); stream.end() })
+  try {
+    const sent = await hostedExecution(server.profile, 'fixture:hosted-write')
+    assert.equal(sent.code, 0, JSON.stringify(sent.value))
+    assert.equal(sent.value.stdout.text, 'hosted\n')
+    assert.deepEqual(server.observations.commandBytes, ['fixture:hosted-write'])
+    const refused = await hostedExecution(server.profile, 'fixture:refused', { SSH_AXI_READ_ONLY: 'true' })
+    assert.equal(refused.code, 1)
+    assert.equal(refused.value.error.code, 'READ_ONLY')
+    assert.deepEqual(server.observations.commandBytes, ['fixture:hosted-write'])
+    assert.equal(server.observations.transports, 1)
+  } finally { await server.close() }
 })
