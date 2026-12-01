@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.2.0](https://github.com/knowttl/ssh-axi/compare/ssh-axi-v0.1.3...ssh-axi-v0.2.0) (2026-12-01)
+
+
+### ⚠ BREAKING CHANGES
+
+* SSH_AXI_WRITE_LOG is no longer read and native exec and doctor no longer create or check a command journal. Values such as yes, which previously enabled read-only mode, now fail with CONFIG_INVALID.
+
+### Features
+
+* allow native SSH exec without confirmation ([#33](https://github.com/knowttl/ssh-axi/issues/33)) ([0fb5415](https://github.com/knowttl/ssh-axi/commit/0fb5415f09b385c7912d650c64d31e37c1923a77))
+
 ## [0.1.3](https://github.com/knowttl/ssh-axi/compare/ssh-axi-v0.1.2...ssh-axi-v0.1.3) (2026-11-14)
 
 
