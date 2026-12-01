@@ -41,7 +41,7 @@ const dockerRun = (image: string): string | undefined => {
     npm_config_cache_dir: cacheDirectory,
     ...(storeDirectory ? { npm_config_store_dir: storeDirectory } : {}),
   }
-  const forwarded = Object.keys(process.env).filter(name => name.startsWith('SSH_AXI_'))
+  const forwarded = Object.keys(process.env).filter(name => name.startsWith('SSH_AXI_') && name !== 'SSH_AXI_READ_ONLY')
   if (fixture) forwarded.push('ARTIUM_FIXTURE_ROOT')
   console.error(`netns: running under docker --network none (${image})`)
   return finish('docker', spawnSync('docker', [...args,

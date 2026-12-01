@@ -4,6 +4,8 @@ import { copyFileSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSy
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
+delete process.env.SSH_AXI_READ_ONLY
+
 if (process.argv[2] !== '--isolated') {
   const isolated = spawnSync(process.execPath, [fileURLToPath(new URL('./netns.ts', import.meta.url)), 'node', fileURLToPath(import.meta.url), '--isolated', ...process.argv.slice(2)], { stdio: 'inherit' })
   process.exit(isolated.status ?? 1)

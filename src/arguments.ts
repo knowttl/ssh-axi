@@ -7,9 +7,10 @@ export const flagHelp = '--json, --help, --config <absolute-path>, --profile <na
 export function commandHelp(command: string, hosted = false) {
   const definition = commands[command]!
   const managed = command.startsWith('execution ') || command.startsWith('connection ')
-  const invocation = managed ? 'artium-axi ssh-axi' : 'ssh-axi'
+  const hostedExec = hosted && command === 'exec'
+  const invocation = managed || hostedExec ? 'artium-axi ssh-axi' : 'ssh-axi'
   const argument = managed && command !== 'connection open' ? ' <id>' : ' <host>'
-  const usage = command === 'exec' ? 'exec <host> --command <text>'
+  const usage = command === 'exec' ? `exec <host> --command <text>${hostedExec ? ' --confirm' : ''}`
     : command === 'execution cancel' ? 'execution cancel <id> --confirm'
       : command === 'connection set' ? 'connection set <id> --idle-timeout <duration>'
         : `${command}${definition.arguments ? argument : ''}`

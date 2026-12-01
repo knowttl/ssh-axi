@@ -1,7 +1,8 @@
 # ssh-axi
 
 Agent-facing SSH CLI: discover approved hosts, check key or password authentication and run bounded commands.
-Arbitrary execution runs as freely as discovery unless an operator explicitly sets `SSH_AXI_READ_ONLY`.
+Arbitrary execution is open by default.
+Set `SSH_AXI_READ_ONLY` to `1` or `true` to disable it.
 
 [Quickstart](#quickstart) | [Commands](#commands) | [Safety](#safety) | [Configuration](#configuration) | [Output and exit codes](#output-and-exit-codes) | [Limitations](#limitations) | [Development](#development)
 
@@ -142,9 +143,11 @@ Ctrl+C requests cancellation of the accepted execution ID.
 ## Safety
 
 - Native arbitrary execution needs no `--confirm` and writes no local command journal.
-- Arbitrary execution is open unless an operator explicitly sets `SSH_AXI_READ_ONLY` to `1` or `true`.
-  Unset, empty, `0` and `false` leave it open; any other value fails with `CONFIG_INVALID`.
-- When set, `SSH_AXI_READ_ONLY` rejects native execution, hosted one-shot execution and hosted connection commands with `READ_ONLY` before any transport or command is dispatched.
+- `SSH_AXI_READ_ONLY` accepts `1` or `true` to refuse arbitrary execution.
+  Unset, empty, `0` and `false` leave it open.
+  Boolean words are case-insensitive, and any other value fails with `CONFIG_INVALID`.
+- Read-only mode returns `READ_ONLY` before opening a transport for native and hosted one-shot execution.
+  A reusable hosted connection can still open, and its commands return `READ_ONLY` before dispatch.
 - Commands must contain 1-16384 UTF-8 bytes and no NUL.
 - Known managed secrets and encoded variants are rejected before dispatch.
 - No local shell is invoked; the exact command text is sent to the remote SSH exec channel.
@@ -245,7 +248,7 @@ Use `--profile <name>` or set `SSH_AXI_PROFILE` when a file profile relies on th
 | `SSH_AXI_ADDRESS`, `SSH_AXI_PORT`, `SSH_AXI_USERNAME` | Environment profile endpoint |
 | `SSH_AXI_APPROVED_HOST_KEYS`, `SSH_AXI_ALLOWED_ADDRESSES` | JSON arrays for an environment profile |
 | `SSH_AXI_PRIVATE_KEY`, `SSH_AXI_PASSPHRASE`, `SSH_AXI_PASSWORD` | Environment-profile key, optional passphrase or password; key and password are mutually exclusive |
-| `SSH_AXI_READ_ONLY` | Explicit opt-in: `1` or `true` rejects arbitrary execution on every path; unset leaves it open |
+| `SSH_AXI_READ_ONLY` | `1` or `true` refuses arbitrary execution. Unset, empty, `0` or `false` allows it. Boolean words are case-insensitive. Other values return `CONFIG_INVALID` |
 | `XDG_CONFIG_HOME` | Absolute configuration base directory |
 
 ## Output and exit codes

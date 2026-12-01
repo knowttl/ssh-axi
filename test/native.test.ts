@@ -37,7 +37,12 @@ for (const command of Object.keys(commands)) test(`installed help for ${command 
   assert.equal(help.description, commands[command]!.description)
   assert.ok(help.examples.length >= 2)
   assert.match(help.flags, /--help/)
-  if (command.startsWith('execution ') || command.startsWith('connection ')) {
+  if (command === 'exec') {
+    assert.deepEqual(help.examples, [
+      'ssh-axi exec <host> --command <text>',
+      'ssh-axi exec <host> --command <text> --json',
+    ])
+  } else if (command.startsWith('execution ') || command.startsWith('connection ')) {
     assert.match(help.availability, /Managed \(Artium\) only/)
     assert.ok(help.examples.every((example: string) => example.startsWith('artium-axi ssh-axi ')))
   }
@@ -67,7 +72,10 @@ test('hosted exec help describes the requested command without selecting credent
   assert.equal(help.description, commands.exec!.description)
   assert.match(help.flags, /--command <value>/)
   assert.equal(help.defaults.timeout, '60s')
-  assert.ok(help.examples.every((example: string) => example.includes('exec <host> --command <text>') && !example.includes('--confirm')))
+  assert.deepEqual(help.examples, [
+    'artium-axi ssh-axi exec <host> --command <text> --confirm',
+    'artium-axi ssh-axi exec <host> --command <text> --confirm --json',
+  ])
 })
 
 test('installed version probes stay near the Node startup floor', async () => {
@@ -333,7 +341,10 @@ test('secret command refusal occurs before transport', async () => {
   try {
     const path = await configuration(isolated.root, { fixture: server.profile })
     const secret = await cli(['exec', 'fixture', '--config', path, '--json', '--command', `echo ${Buffer.from(passphrase).toString('base64')}`])
-    assert.equal(JSON.parse(secret.stdout).error.code, 'SECRET_IN_COMMAND')
+    assert.deepEqual(JSON.parse(secret.stdout).error, {
+      code: 'SECRET_IN_COMMAND',
+      message: 'Command contains protected material. The command was not dispatched.',
+    })
     assert.doesNotMatch(secret.stdout + secret.stderr, /CANARY/)
     assert.equal(server.observations.transports, 0)
   } finally { await server.close(); await isolated.close() }
