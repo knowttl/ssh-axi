@@ -1,8 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
-import { fork } from 'node:child_process'
+import { fork, spawn } from 'node:child_process'
 import { once } from 'node:events'
+import { chmod, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { executeCommand } from '../dist/doctor.js'
 import { configuration, peer, temporary } from './support.ts'
 
@@ -161,4 +163,120 @@ for (const repeated of [false, true]) test(`cancellation ignores a ${repeated ? 
     assert.equal(result.outcome, 'cancelled')
     assert.equal(input, repeated ? `${password}\n` : '')
   } finally { await server.close() }
+})
+
+async function shellSudoServer(expectedPassword: string) {
+  const isolated = await temporary()
+  const sudoPath = join(isolated.root, 'sudo')
+  await writeFile(sudoPath, [
+    '#!/bin/sh',
+    'prompt=""',
+    'while [ "$#" -gt 0 ]; do',
+    '  case "$1" in',
+    '    -S|-k) shift ;;',
+    '    -p) prompt="$2"; shift 2 ;;',
+    '    --) shift; break ;;',
+    '    *) exit 1 ;;',
+    '  esac',
+    'done',
+    'printf %s "$prompt" >&2',
+    'IFS= read -r received || exit 1',
+    '[ "$received" = "$TEST_FAKE_SUDO_PASSWORD" ] || exit 1',
+    'exec "$@"',
+    '',
+  ].join('\n'))
+  await chmod(sudoPath, 0o755)
+  const markers: Array<{ prompt: string, success: string }> = []
+  const server = await peer(false, '127.0.0.1', 0, (command, stream) => {
+    const match = /^sudo -S -k -p (\S+) -- \/bin\/sh -c 'printf %s (\S+);/.exec(command)
+    assert.ok(match)
+    markers.push({ prompt: match[1]!, success: match[2]! })
+    const child = spawn('/bin/sh', ['-c', command], {
+      env: { PATH: `${isolated.root}:/usr/bin:/bin`, TEST_FAKE_SUDO_PASSWORD: expectedPassword },
+      stdio: ['pipe', 'pipe', 'pipe'],
+    })
+    child.stdin.on('error', () => {})
+    stream.on('data', (bytes: Buffer) => { child.stdin.write(bytes) })
+    stream.on('end', () => { child.stdin.end() })
+    child.stdout.on('data', (bytes: Buffer) => { stream.write(bytes) })
+    child.stderr.on('data', (bytes: Buffer) => { stream.stderr.write(bytes) })
+    child.on('close', (code, signal) => {
+      if (signal) stream.exit(signal.replace(/^SIG/, ''))
+      else stream.exit(code ?? 1)
+      stream.end()
+    })
+  }, context => {
+    if (context.method === 'password' && context.password === expectedPassword) context.accept()
+    else context.reject()
+  })
+  const { privateKey: _key, passphrase: _phrase, ...host } = server.profile
+  return {
+    server,
+    markers,
+    profile: { ...host, password: { env: 'TEST_SUDO_PASSWORD' } },
+    async close() { await server.close(); await isolated.close() },
+  }
+}
+
+test('one-shot password sudo preserves command syntax errors after authentication', async () => {
+  const harness = await shellSudoServer(password)
+  try {
+    const result = await executeCommand(harness.profile, { command: "echo 'unterminated", timeout: 2, outputLimit: 65536, sudoPassword: true })
+    assert.equal(result.outcome, 'failed')
+    assert.equal(typeof result.remoteExit, 'number')
+    assert.notEqual(result.remoteExit, 0)
+    assert.equal(result.stdout.text, '')
+    assert.ok(result.stderr.text.length > 0)
+    const serialized = JSON.stringify(result)
+    assert.ok(!serialized.includes(password))
+    assert.ok(!serialized.includes(harness.markers[0]!.prompt))
+    assert.ok(!serialized.includes(harness.markers[0]!.success))
+  } finally { await harness.close() }
+})
+
+test('reusable connection password sudo preserves command syntax errors and redirects stdin', async () => {
+  const harness = await shellSudoServer(password)
+  const isolated = await temporary()
+  const path = await configuration(isolated.root, { artium: harness.profile })
+  const child = fork(new URL('../dist/connection-worker.js', import.meta.url), [], {
+    execArgv: [], env: { SSH_AXI_CONFIG: path, TEST_SUDO_PASSWORD: password }, stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
+  })
+  let output = ''
+  child.stdout!.on('data', bytes => { output += String(bytes) })
+  child.stderr!.on('data', bytes => { output += String(bytes) })
+  const request = async (operation: string, execution?: typeof settings & { sudoPassword: boolean }) => {
+    const response = once(child, 'message')
+    child.send({ revision: 2, id: operation, operation, ...(execution ? { settings: execution } : {}) })
+    return (await response)[0]
+  }
+  try {
+    assert.equal((await request('open')).ok, true)
+    const syntax = await request('exec', { command: "echo 'unterminated", timeout: 2, outputLimit: 65536, sudoPassword: true })
+    assert.equal(syntax.ok, true)
+    assert.equal(syntax.result.outcome, 'failed')
+    assert.equal(typeof syntax.result.remoteExit, 'number')
+    assert.notEqual(syntax.result.remoteExit, 0)
+    assert.equal(syntax.result.stdout.text, '')
+    assert.ok(syntax.result.stderr.text.length > 0)
+    const syntaxSerialized = JSON.stringify(syntax)
+    assert.ok(!syntaxSerialized.includes(password))
+    assert.ok(!syntaxSerialized.includes(harness.markers[0]!.prompt))
+    assert.ok(!syntaxSerialized.includes(harness.markers[0]!.success))
+
+    const followup = await request('exec', { command: 'cat; printf ok', timeout: 2, outputLimit: 65536, sudoPassword: true })
+    assert.equal(followup.ok, true)
+    assert.equal(followup.result.outcome, 'completed')
+    assert.equal(followup.result.remoteExit, 0)
+    assert.equal(followup.result.stdout.text, 'ok')
+    assert.equal(followup.result.stderr.text, '')
+    const followupSerialized = JSON.stringify(followup)
+    assert.ok(!followupSerialized.includes(password))
+    assert.ok(!followupSerialized.includes(harness.markers[1]!.prompt))
+    assert.ok(!followupSerialized.includes(harness.markers[1]!.success))
+
+    assert.equal(harness.server.observations.transports, 1)
+    const closed = once(child, 'exit')
+    await request('close'); await closed
+    assert.equal(output, '')
+  } finally { child.kill('SIGKILL'); await harness.close(); await isolated.close() }
 })

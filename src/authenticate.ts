@@ -150,8 +150,8 @@ export async function openTransport(profile: Profile, signal?: AbortSignal) {
       }
       const promptValue = settings.sudoPassword ? nonce() : undefined
       const successValue = promptValue ? nonce(promptValue) : undefined
-      const shellCommand = successValue ? `printf %s ${successValue}; exec </dev/null; ${settings.command}` : ''
-      const command = promptValue ? `sudo -S -k -p ${promptValue} -- /bin/sh -c '${shellCommand.replaceAll("'", "'\\''")}'` : settings.command
+      const shellCommand = successValue ? `printf %s ${successValue}; exec </dev/null; exec /bin/sh -c -- "$1"` : ''
+      const command = promptValue ? `sudo -S -k -p ${promptValue} -- /bin/sh -c '${shellCommand}' _ '${settings.command.replaceAll("'", "'\\''")}'` : settings.command
       return new Promise((resolve, reject) => {
         let finished = false
         let channel: ssh2.ClientChannel | undefined
