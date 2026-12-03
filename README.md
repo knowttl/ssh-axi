@@ -304,7 +304,7 @@ Test preparation packs the local package and installs it offline into a clean pr
 Run `pnpm install --frozen-lockfile` first to populate the local dependency store.
 The package-contract checks verify the archive allowlist, installed bin help/version, and published admission entry points without an Artium fixture.
 The default suite verifies a reproducible tarball installed into a clean prefix and explicitly skips Artium unless a fixture is provided.
-To iterate on selected tests with the same package preparation and network isolation, run `pnpm test test/package-contract.test.ts`.
+`pnpm test:selective` is an alias for `SSH_AXI_TEST_REQUIRE_NETNS=1 pnpm test` and always runs the full test suite with required network isolation rather than a subset.
 
 The opt-in journey requires an exported, admitted Artium fixture with its dependencies installed.
 The Docker tier resolves a relative `ARTIUM_FIXTURE_ROOT` from the caller's working directory and makes the fixture available at its absolute path in the container.
