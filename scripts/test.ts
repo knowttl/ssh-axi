@@ -7,7 +7,7 @@ import { join } from 'node:path'
 delete process.env.SSH_AXI_READ_ONLY
 
 if (process.argv[2] !== '--isolated') {
-  const isolated = spawnSync(process.execPath, [fileURLToPath(new URL('./netns.ts', import.meta.url)), 'node', fileURLToPath(import.meta.url), '--isolated', ...process.argv.slice(2)], { stdio: 'inherit' })
+  const isolated = spawnSync(process.execPath, [fileURLToPath(new URL('./netns.ts', import.meta.url)), 'node', fileURLToPath(import.meta.url), '--isolated'], { stdio: 'inherit' })
   process.exit(isolated.status ?? 1)
 }
 const interfaces = readFileSync('/proc/net/dev', 'utf8').trim().split('\n').slice(2).map(line => line.split(':')[0]!.trim())
@@ -29,7 +29,7 @@ if (interfaces.join() !== 'lo') throw new Error(`Tests require a loopback-only n
     const commands: [string, string[]][] = [
       [process.execPath, [process.env.npm_execpath!, 'pack', '--pack-destination', root]],
       [process.execPath, [process.env.npm_execpath!, '--dir', prefix, 'add', '--offline', '--prod', tarball]],
-      [process.execPath, ['--test', ...(process.argv.length > 3 ? process.argv.slice(3) : ['test/network-isolation.test.ts', 'test/package-contract.test.ts', 'test/native.test.ts', 'test/authentication.test.ts', 'test/password.test.ts', 'test/output-password.test.ts', 'test/sudo.test.ts', 'test/execution.test.ts', 'test/profile-secrets.test.ts', 'test/artium.test.ts', 'test/journey.test.ts'])]],
+      [process.execPath, ['--test', 'test/network-isolation.test.ts', 'test/package-contract.test.ts', 'test/native.test.ts', 'test/authentication.test.ts', 'test/password.test.ts', 'test/output-password.test.ts', 'test/sudo.test.ts', 'test/execution.test.ts', 'test/profile-secrets.test.ts', 'test/artium.test.ts', 'test/journey.test.ts']],
     ]
     for (const [command, args] of commands) {
       const result = spawnSync(command, args, { stdio: 'inherit', env: { ...process.env, SSH_AXI_TEST_PREFIX: prefix, SSH_AXI_TEST_TARBALL: tarball } })
