@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.1](https://github.com/knowttl/ssh-axi/compare/ssh-axi-v0.2.0...ssh-axi-v0.2.1) (2026-12-03)
+
+
+### Bug Fixes
+
+* preserve command syntax errors after sudo authentication ([#35](https://github.com/knowttl/ssh-axi/issues/35)) ([0991860](https://github.com/knowttl/ssh-axi/commit/0991860fdc06acad4d913916235ee2cae26aeef6))
+
 ## [0.2.0](https://github.com/knowttl/ssh-axi/compare/ssh-axi-v0.1.3...ssh-axi-v0.2.0) (2026-12-01)
 
 
