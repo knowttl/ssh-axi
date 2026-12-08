@@ -54,3 +54,19 @@ test('gate guard scans current guides under docs/design', () => {
     assert.deepEqual(offendersIn(root).map(line => line.split(':').slice(0, 2).join(':')), ['docs/design/guide.md:1'])
   })
 })
+
+test('gate guard flags current gate claims and leaves historical mentions alone', () => {
+  withTree({
+    'docs/design/notes.md': [
+      'Every change is gated by no-mistakes before merge.',
+      'Earlier design notes compared no-mistakes with other tools.',
+      'Design history: no-mistakes was retired in favour of the repo check.',
+      'See .no-mistakes.yaml for the steps.',
+      'The tool refuses a .no-mistakes directory as a target.',
+      'Run no-mistakes before you push.',
+      '',
+    ].join('\n'),
+  }, root => {
+    assert.deepEqual(offendersIn(root).map(line => line.split(':').slice(0, 2).join(':')), ['docs/design/notes.md:1', 'docs/design/notes.md:4', 'docs/design/notes.md:6'])
+  })
+})
