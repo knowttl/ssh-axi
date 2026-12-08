@@ -5,7 +5,14 @@ import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 
 const repoRoot = new URL('..', import.meta.url).pathname
-const gateName = /(?<![.\w-])no-mistakes(?![\w-])|\.no-mistakes\.ya?ml(?![\w-])/i
+const gatePhrases = [
+  /\bno-mistakes (gate|pipeline|check|validation|review)\b/i,
+  /\b(gate|gated|gates|validated|validates|checked|reviewed|shipped|pushed|enforced) (by|through|with|via) (the )?(\S*\/)?no-mistakes(?![\w-])/i,
+  /\b(run|runs|running|use|uses|using) (\S*\/)?no-mistakes(?![\w-])/i,
+  /\bgit push no-mistakes\b/i,
+  /\b(see|read|reads|edit|configured in|steps in|settings in) (the )?\S*\.no-mistakes\.ya?ml(?![\w-])/i,
+]
+const gateName = { test: (line: string): boolean => gatePhrases.some(phrase => phrase.test(line)) }
 
 const markdownFiles = (root: string, directory: string): string[] => readdirSync(join(root, directory), { withFileTypes: true }).flatMap(entry => {
   const relative = join(directory, entry.name)
