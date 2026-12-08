@@ -77,3 +77,13 @@ test('gate guard flags current gate claims and leaves historical mentions alone'
     assert.deepEqual(offendersIn(root).map(line => line.split(':').slice(0, 2).join(':')), ['docs/design/notes.md:1', 'docs/design/notes.md:4', 'docs/design/notes.md:6'])
   })
 })
+
+test('strict gate guard flags the gate name as a word and exempts design notes and directory names', () => {
+  withTree({
+    'docs/guide.md': 'Run no-mistakes before merge.\nMentions No-Mistakes in passing.\nThe tool refuses a .no-mistakes directory.\n',
+    'docs/design/old.md': 'Run no-mistakes before merge.\n',
+    'docs/CHANGELOG.md': 'Run no-mistakes before merge.\n',
+  }, root => {
+    assert.deepEqual(offendersIn(root).map(line => line.split(':').slice(0, 2).join(':')), ['docs/guide.md:1', 'docs/guide.md:2'])
+  })
+})
