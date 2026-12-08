@@ -5,11 +5,11 @@ import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 
 const repoRoot = new URL('..', import.meta.url).pathname
-const gateName = /(?<![.\w/-])no-mistakes(?![\w-])/i
+const gateName = /(?<![.\w-])no-mistakes(?![\w-])|\.no-mistakes\.ya?ml(?![\w-])/i
 
 const markdownFiles = (root: string, directory: string): string[] => readdirSync(join(root, directory), { withFileTypes: true }).flatMap(entry => {
   const relative = join(directory, entry.name)
-  if (entry.isDirectory()) return relative === join('docs', 'design') ? [] : markdownFiles(root, relative)
+  if (entry.isDirectory()) return markdownFiles(root, relative)
   return /\.mdx?$/i.test(entry.name) && !/^CHANGELOG/i.test(entry.name) ? [relative] : []
 })
 
