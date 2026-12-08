@@ -4,26 +4,21 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 
 const root = new URL('..', import.meta.url).pathname
-const gatePhrases = [
-  /no-mistakes (test )?(step|gate|pipeline|check|review|validation)/i,
-  /(gate|gated|validated|checked|reviewed) (by|through|with|via) (the )?no-mistakes/i,
-  /\bno-mistakes\b.*\b(runs|gates|validates|reviews)\b/i,
-  /\bno-mistakes\b.*\bmerge\b/i,
-  /\bno-mistakes\b.*\bgate\b/i,
-]
+const gateName = /(?<![.\w/-])no-mistakes(?![\w-])/i
 
-const files = (directory: string): string[] => readdirSync(join(root, directory), { withFileTypes: true }).flatMap(entry => {
+const markdownFiles = (directory: string): string[] => readdirSync(join(root, directory), { withFileTypes: true }).flatMap(entry => {
   const relative = join(directory, entry.name)
-  if (entry.isDirectory()) return files(relative)
+  if (entry.isDirectory()) return relative === join('docs', 'design') ? [] : markdownFiles(relative)
   return /\.mdx?$/i.test(entry.name) && !/^CHANGELOG/i.test(entry.name) ? [relative] : []
 })
 
-test('instruction files and docs do not describe no-mistakes as the current gate', () => {
+test('instruction files and docs do not name the retired merge gate', () => {
   const targets = [
     ...['AGENTS.md', 'CLAUDE.md', 'CONTRIBUTING.md', 'README.md'].filter(name => existsSync(join(root, name))),
-    ...(existsSync(join(root, 'docs')) ? files('docs') : []),
+    ...(existsSync(join(root, 'docs')) ? markdownFiles('docs') : []),
   ]
   const offenders = targets.flatMap(target => readFileSync(join(root, target), 'utf8').split('\n')
-    .flatMap((line, index) => gatePhrases.some(phrase => phrase.test(line)) ? [`${target}:${index + 1}: ${line.trim()}`] : []))
-  assert.deepEqual(offenders, [], 'Describe the gate as the repo check command plus independent review, not no-mistakes')
+    .flatMap((line, index) => gateName.test(line) ? [`${target}:${index + 1}: ${line.trim()}`] : []))
+  if (existsSync(join(root, '.no-mistakes.yaml'))) offenders.push('.no-mistakes.yaml: remove the retired gate config')
+  assert.deepEqual(offenders, [], 'Describe the gate as the repo check command plus independent review')
 })
