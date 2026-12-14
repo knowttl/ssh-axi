@@ -41,12 +41,35 @@ test('instruction files and docs do not name the retired merge gate', () => {
   assert.deepEqual(offendersIn(repoRoot), [], 'Describe the gate as the repo check command plus independent review')
 })
 
-test('strict gate guard flags the gate name as a word and exempts design notes and directory names', () => {
+test('gate guard matches explicit current gate phrases, path and config mentions, and ignores passing mentions', () => {
   withTree({
-    'docs/guide.md': 'Run no-mistakes before merge.\nMentions No-Mistakes in passing.\nThe tool refuses a .no-mistakes directory.\n',
-    'docs/design/old.md': 'Run no-mistakes before merge.\n',
+    'README.md': [
+      'Set SSH_AXI_TEST_REQUIRE_NETNS=1, as the no-mistakes test step does.',
+      'The gate runs /usr/local/bin/no-mistakes on each change.',
+      'Read the .no-mistakes.yaml file for steps.',
+      'Mentions No-Mistakes in passing.',
+      'Earlier design notes compared no-mistakes with other tools.',
+      'The tool refuses a .no-mistakes directory as a target.',
+      'Run no-mistakes before merge.',
+      '',
+    ].join('\n'),
+  }, root => {
+    assert.deepEqual(
+      offendersIn(root).map(line => line.split(':').slice(0, 2).join(':')),
+      ['README.md:1', 'README.md:2', 'README.md:3', 'README.md:7'],
+    )
+  })
+})
+
+test('gate guard scans undated design docs and exempts only dated historical notes', () => {
+  withTree({
+    'docs/design/guide.md': 'Every change is validated by no-mistakes before merge.\n',
+    'docs/design/2025-04-01-old-gate.md': 'Every change is validated by no-mistakes before merge.\n',
     'docs/CHANGELOG.md': 'Run no-mistakes before merge.\n',
   }, root => {
-    assert.deepEqual(offendersIn(root).map(line => line.split(':').slice(0, 2).join(':')), ['docs/guide.md:1', 'docs/guide.md:2'])
+    assert.deepEqual(
+      offendersIn(root).map(line => line.split(':').slice(0, 2).join(':')),
+      ['docs/design/guide.md:1'],
+    )
   })
 })
