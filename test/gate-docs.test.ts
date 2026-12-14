@@ -70,3 +70,32 @@ test('strict gate guard flags whole-word and dotted gate names and exempts desig
     )
   })
 })
+
+test('gate guard scans .md and .markdown case-insensitively and skips only exact CHANGELOG files', () => {
+  withTree({
+    'docs/GUIDE.MD': 'Read .no-mistakes.yaml for steps.\n',
+    'docs/notes.markdown': 'The merge gate is no-mistakes.\n',
+    'docs/NOTES.MARKDOWN': 'Mentions No-Mistakes in passing.\n',
+    'docs/page.mdx': 'The merge gate is no-mistakes.\n',
+    'docs/ignore.txt': 'The merge gate is no-mistakes.\n',
+    'docs/CHANGELOG.md': 'The merge gate is no-mistakes.\n',
+    'docs/changelog.markdown': 'The merge gate is no-mistakes.\n',
+    'docs/CHANGELOG-notes.md': 'The merge gate is no-mistakes.\n',
+    'docs/CHANGELOG.old.md': 'The merge gate is no-mistakes.\n',
+    'docs/changelog_2025.markdown': 'The merge gate is no-mistakes.\n',
+    'docs/design/notes.markdown': 'The merge gate is no-mistakes.\n',
+  }, root => {
+    assert.deepEqual(
+      offendersIn(root).map(line => line.split(':').slice(0, 2).join(':')).sort(),
+      [
+        'docs/CHANGELOG-notes.md:1',
+        'docs/CHANGELOG.old.md:1',
+        'docs/GUIDE.MD:1',
+        'docs/NOTES.MARKDOWN:1',
+        'docs/changelog_2025.markdown:1',
+        'docs/notes.markdown:1',
+        'docs/page.mdx:1',
+      ],
+    )
+  })
+})
