@@ -54,35 +54,32 @@ test('instruction files and docs do not name the retired merge gate', () => {
   assert.deepEqual(offendersIn(repoRoot), [], 'Describe the gate as the repo check command plus independent review')
 })
 
-test('gate guard matches explicit current gate phrases, path and config mentions, and ignores passing mentions', () => {
+test('strict gate guard flags whole-word and dotted gate names and exempts design docs and CHANGELOG', () => {
   withTree({
     'README.md': [
-      'Set SSH_AXI_TEST_REQUIRE_NETNS=1, as the no-mistakes test step does.',
-      'The gate runs /usr/local/bin/no-mistakes on each change.',
-      'Read the .no-mistakes.yaml file for steps.',
+      'The merge gate is no-mistakes.',
       'Mentions No-Mistakes in passing.',
-      'Earlier design notes compared no-mistakes with other tools.',
       'The tool refuses a .no-mistakes directory as a target.',
-      'Run no-mistakes before merge.',
+      'Read .no-mistakes.yaml for steps.',
+      'Prefix path/no-mistakes and hyphenated no-mistakes-extra are not whole words.',
       '',
     ].join('\n'),
+    'docs/guide.md': 'The merge gate is no-mistakes.\n',
+    'docs/design/guide.md': 'The merge gate is no-mistakes.\n',
+    'docs/design/2025-04-01-old-gate.md': 'The merge gate is no-mistakes.\n',
+    'docs/CHANGELOG.md': 'The merge gate is no-mistakes.\n',
+    '.no-mistakes.yaml': 'steps: []\n',
   }, root => {
     assert.deepEqual(
       offendersIn(root).map(line => line.split(':').slice(0, 2).join(':')),
-      ['README.md:1', 'README.md:2', 'README.md:3', 'README.md:7'],
-    )
-  })
-})
-
-test('gate guard scans undated design docs and exempts only dated historical notes', () => {
-  withTree({
-    'docs/design/guide.md': 'Every change is validated by no-mistakes before merge.\n',
-    'docs/design/2025-04-01-old-gate.md': 'Every change is validated by no-mistakes before merge.\n',
-    'docs/CHANGELOG.md': 'Run no-mistakes before merge.\n',
-  }, root => {
-    assert.deepEqual(
-      offendersIn(root).map(line => line.split(':').slice(0, 2).join(':')),
-      ['docs/design/guide.md:1'],
+      [
+        'README.md:1',
+        'README.md:2',
+        'README.md:3',
+        'README.md:4',
+        'docs/guide.md:1',
+        '.no-mistakes.yaml: remove the retired gate config',
+      ],
     )
   })
 })
