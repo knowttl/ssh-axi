@@ -10,7 +10,7 @@ const gateName = /(?<![\w/-])no-mistakes(?![\w-])/i
 const markdownFiles = (root: string, directory: string): string[] => readdirSync(join(root, directory), { withFileTypes: true }).flatMap(entry => {
   const relative = join(directory, entry.name)
   if (entry.isDirectory()) return relative === join('docs', 'design') ? [] : markdownFiles(root, relative)
-  return /\.mdx?$/i.test(entry.name) && !/^CHANGELOG/i.test(entry.name) ? [relative] : []
+  return /\.(mdx?|markdown)$/i.test(entry.name) && !/^CHANGELOG(\.[^.]+)?$/i.test(entry.name) ? [relative] : []
 })
 
 const offendersIn = (root: string): string[] => {
