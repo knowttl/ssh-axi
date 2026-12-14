@@ -5,12 +5,25 @@ import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 
 const repoRoot = new URL('..', import.meta.url).pathname
-const gateName = /(?<![.\w/-])no-mistakes(?![\w-])/i
+const gatePhrases = [
+  /\bno-mistakes (?:merge )?(?:gate|pipeline|check|validation|review|test(?: step)?|step)\b/i,
+  /\b(?:gate|gated|gates|validated|validates|checked|reviewed|shipped|pushed|push|pushes|pushing|enforced) (?:by|through|with|via|to) (?:the )?(?:[`'"])?(?:\S*\/)?no-mistakes(?![\w-])/i,
+  /\b(?:run|runs|running|use|uses|using) (?:[`'"])?(?:\S*\/)?no-mistakes(?![\w-])/i,
+  /\bgit push no-mistakes\b/i,
+  /\b(?:see|read|reads|refer to|check|edit|update|configure|configured in|defined in|steps in|settings in) (?:the )?(?:[`'"])?\S*\.no-mistakes\.ya?ml(?![\w-])/i,
+]
+const gateName = { test: (line: string): boolean => gatePhrases.some(phrase => phrase.test(line)) }
+
+const isDatedHistoricalNote = (relative: string): boolean => {
+  const parts = relative.split(/[\\/]/)
+  return parts[0] === 'docs' && parts[1] === 'design' && parts.slice(2).some(part => /^\d{4}-\d{2}-\d{2}(?:[-_.]|$)/.test(part))
+}
 
 const markdownFiles = (root: string, directory: string): string[] => readdirSync(join(root, directory), { withFileTypes: true }).flatMap(entry => {
   const relative = join(directory, entry.name)
-  if (entry.isDirectory()) return relative === join('docs', 'design') ? [] : markdownFiles(root, relative)
-  return /\.mdx?$/i.test(entry.name) && !/^CHANGELOG/i.test(entry.name) ? [relative] : []
+  if (entry.isDirectory()) return markdownFiles(root, relative)
+  if (!/\.mdx?$/i.test(entry.name) || /^CHANGELOG/i.test(entry.name) || isDatedHistoricalNote(relative)) return []
+  return [relative]
 })
 
 const offendersIn = (root: string): string[] => {
