@@ -287,11 +287,12 @@ Requires Node >=24.11.0 and pnpm 10.22.0.
 
 ```sh
 pnpm install --frozen-lockfile
-pnpm build
-pnpm lint
-pnpm test
+pnpm test:full
 pnpm pack --pack-destination /absolute/artifacts
 ```
+
+`pnpm test:full` builds the package so the type checker can resolve test imports from `dist`.
+It runs `pnpm lint` (TypeScript checks, profile secret checks and inventory verification), then calls `pnpm test:selective` to run the full suite with network isolation required.
 
 Both `pnpm test` and `pnpm verify:journey` generate disposable keys and run the test workload with loopback-only networking and a private `/tmp`.
 The test launcher clears any inherited `SSH_AXI_READ_ONLY` setting before starting the workload.
@@ -302,6 +303,7 @@ If neither tier is available, the wrapper prints `netns: skipped` with the reaso
 Set `SSH_AXI_TEST_REQUIRE_NETNS=1` to make the wrapper print `netns: unavailable` and exit with status 2, as the maintainer's merge gate does when it runs `pnpm test:selective` and an independent review.
 Test preparation packs the local package and installs it offline into a clean prefix inside network isolation, reusing the project lockfile.
 Run `pnpm install --frozen-lockfile` first to populate the local dependency store.
+If the offline install reports `ERR_PNPM_NO_OFFLINE_META`, copy `package.json` into an empty temporary directory and run `pnpm install --lockfile-only --ignore-scripts` there to populate the metadata cache without changing the project lockfile.
 The package-contract checks verify the archive allowlist, installed bin help/version, and published admission entry points without an Artium fixture.
 The default suite verifies a reproducible tarball installed into a clean prefix and explicitly skips Artium unless a fixture is provided.
 `pnpm test:selective` is an alias for `SSH_AXI_TEST_REQUIRE_NETNS=1 pnpm test` and always runs the full test suite with required network isolation rather than a subset.
