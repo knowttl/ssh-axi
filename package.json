@@ -29,7 +29,8 @@
     "inventory:write": "node scripts/inventory.ts --write",
     "lint": "tsc -p tsconfig.check.json && node scripts/profile-secrets.ts && node scripts/inventory.ts",
     "test": "pnpm build && node scripts/test.ts",
-    "test:full": "pnpm build && pnpm lint && pnpm test:selective",
+    "test:full": "pnpm build && pnpm lint && pnpm test:wrapper && pnpm test:selective",
+    "test:wrapper": "node --test test/netns.test.ts",
     "test:selective": "SSH_AXI_TEST_REQUIRE_NETNS=1 pnpm test",
     "verify:journey": "pnpm build && node scripts/journey.ts",
     "prepack": "pnpm build"
