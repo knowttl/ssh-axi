@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.2.1](https://github.com/knowttl/ssh-axi/compare/ssh-axi-v0.2.0...ssh-axi-v0.2.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* include static gates in full isolated validation ([#40](https://github.com/knowttl/ssh-axi/issues/40)) ([218f867](https://github.com/knowttl/ssh-axi/commit/218f867994283712f7a37d33be02d063c5de416b))
+* keep /tmp checkouts accessible and the inner /tmp private in the netns wrapper ([#42](https://github.com/knowttl/ssh-axi/issues/42)) ([0f0c970](https://github.com/knowttl/ssh-axi/commit/0f0c970212dc636907e44432777044596c37286f))
+* preserve command syntax errors after sudo authentication ([#35](https://github.com/knowttl/ssh-axi/issues/35)) ([0991860](https://github.com/knowttl/ssh-axi/commit/0991860fdc06acad4d913916235ee2cae26aeef6))
+* tighten retired-gate doc guard markdown and changelog filters ([#39](https://github.com/knowttl/ssh-axi/issues/39)) ([113c346](https://github.com/knowttl/ssh-axi/commit/113c3468214ad4b4feec886166a0c79a793b70e7))
+
 ## [0.2.0](https://github.com/knowttl/ssh-axi/compare/ssh-axi-v0.1.3...ssh-axi-v0.2.0) (2026-12-01)
 
 
