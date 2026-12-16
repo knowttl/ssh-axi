@@ -8,8 +8,18 @@ const root = resolve(import.meta.dirname, '..')
 const command = process.argv.slice(2)
 if (command.length === 0) throw new Error('Use node scripts/netns.ts <command> [arguments...].')
 
-const unshareArgs = ['-Urnm', '--', 'sh', '-c',
-  'ip link set lo up && mount -t tmpfs -o mode=1777 tmpfs /tmp && exec "$@"', 'netns']
+// A checkout under /tmp is bound back into the private /tmp through a descriptor opened before the mount hides it.
+const privateTmp = [
+  'set -e',
+  'ip link set lo up',
+  'checkout=$1; shift',
+  '[ -z "$checkout" ] || exec 3<"$checkout"',
+  'mount -t tmpfs -o mode=0700 tmpfs /tmp',
+  '[ -z "$checkout" ] || { (umask 077; mkdir -p "$checkout"); mount -c --bind /proc/self/fd/3 "$checkout"; exec 3<&-; }',
+  'TMPDIR=/tmp; export TMPDIR; unset TMP TEMP',
+  'exec "$@"',
+].join('\n')
+const unshareArgs = ['-Urnm', '--', 'sh', '-c', privateTmp, 'netns', root.startsWith('/tmp/') ? root : '']
 
 const failure = (binary: string, args: string[], input?: Buffer): string | undefined => {
   const result = spawnSync(binary, args, { input, encoding: 'utf8', stdio: ['pipe', 'pipe', input ? 'inherit' : 'pipe'] })
@@ -29,14 +39,15 @@ const dockerRun = (image: string): string | undefined => {
   const fixture = ARTIUM_FIXTURE_ROOT ? resolve(ARTIUM_FIXTURE_ROOT) : undefined
   const paths = [root, storeDirectory, cacheDirectory, fixture].filter((path): path is string => !!path && existsSync(path))
   const mounts = [...new Set(paths)].filter((path, _, all) => !all.some(other => path.startsWith(other + '/')))
-  const args = ['run', '--rm', '--init', '--pull', 'never', '--network', 'none', '--tmpfs', '/tmp:mode=1777,exec',
+  const args = ['run', '--rm', '--init', '--pull', 'never', '--network', 'none',
+    '--tmpfs', `/tmp:mode=0700,uid=${process.getuid!()},gid=${process.getgid!()},exec`,
     '--user', `${process.getuid!()}:${process.getgid!()}`, '--workdir', root,
     ...mounts.flatMap(path => ['--volume', `${path}:${path}`])]
   const unavailable = failure('docker', [...args, image, 'true'])
   if (unavailable) return unavailable
 
   const environment = {
-    HOME: '/tmp', PATH: '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin',
+    HOME: '/tmp', TMPDIR: '/tmp', PATH: '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin',
     npm_execpath: '/usr/local/lib/node_modules/pnpm/bin/pnpm.cjs',
     npm_config_cache_dir: cacheDirectory,
     ...(storeDirectory ? { npm_config_store_dir: storeDirectory } : {}),

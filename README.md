@@ -292,10 +292,14 @@ pnpm pack --pack-destination /absolute/artifacts
 ```
 
 `pnpm test:full` builds the package so the type checker can resolve test imports from `dist`.
-It runs `pnpm lint` (TypeScript checks, profile secret checks and inventory verification), then calls `pnpm test:selective` to run the full suite with network isolation required.
+It runs `pnpm lint` (TypeScript checks, profile secret checks and inventory verification), then `pnpm test:wrapper` (the isolation wrapper's own tests, run outside the isolation), then calls `pnpm test:selective` to run the full suite with network isolation required.
 
 Both `pnpm test` and `pnpm verify:journey` generate disposable keys and run the test workload with loopback-only networking and a private `/tmp`.
 The test launcher clears any inherited `SSH_AXI_READ_ONLY` setting before starting the workload.
+Inside the wrapper, `/tmp` is a fresh tmpfs owned by the caller with mode `0700`, `TMPDIR` is set to `/tmp` and `TMP` and `TEMP` are unset, whatever the caller inherited and whatever its `umask`.
+Unrelated host `/tmp` files are not visible.
+A checkout under `/tmp` stays accessible at its original path, because the `unshare` tier binds it back into the private `/tmp` and the Docker tier mounts it there.
+`test/netns.test.ts` covers checkouts inside and outside `/tmp` with an inherited `TMPDIR` and `umask 002`, the private temporary workspace, hidden host files, loopback-only networking and the private-file permission checks.
 On Linux, `scripts/netns.ts` first tries `unshare` with `ip` and `mount`, and the tests in that tier use the host's `tar`.
 If that setup fails, as it can on Ubuntu 24.04 with AppArmor restrictions, the wrapper tries Docker with `--network none` and a private `/tmp`.
 The Docker tier uses the Node and pnpm versions pinned in `scripts/netns.Dockerfile` and mounts the local pnpm store and metadata cache when present.
