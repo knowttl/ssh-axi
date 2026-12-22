@@ -1,12 +1,29 @@
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { copyFileSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { homedir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 delete process.env.SSH_AXI_READ_ONLY
 
+const { name, version, dependencies, devDependencies } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as {
+  name: string, version: string, dependencies: Record<string, string>, devDependencies: Record<string, string>
+}
+const seed = (directory: string): void => {
+  writeFileSync(join(directory, 'package.json'), JSON.stringify({ private: true, dependencies, devDependencies }))
+  copyFileSync(new URL('../pnpm-lock.yaml', import.meta.url), join(directory, 'pnpm-lock.yaml'))
+}
+
 if (process.argv[2] !== '--isolated') {
+  // Without --fix-lockfile, pnpm accepts the copied lockfile as is and fetches no metadata.
+  const scratch = mkdtempSync(join(tmpdir(), 'ssh-axi-metadata-'))
+  seed(scratch)
+  const prepared = spawnSync(process.execPath, [process.env.npm_execpath!, '--dir', scratch, 'install', '--lockfile-only', '--fix-lockfile', '--ignore-scripts', '--prefer-offline'], { stdio: 'inherit' })
+  rmSync(scratch, { recursive: true, force: true })
+  if (prepared.status !== 0) {
+    console.error(`Could not prepare package metadata for the offline install (${prepared.error?.message ?? `pnpm exited with ${prepared.signal ?? prepared.status}`}). The isolated test suite did not run. Check access to the package registry and retry.`)
+    process.exit(1)
+  }
   const isolated = spawnSync(process.execPath, [fileURLToPath(new URL('./netns.ts', import.meta.url)), 'node', fileURLToPath(import.meta.url), '--isolated'], { stdio: 'inherit' })
   process.exit(isolated.status ?? 1)
 }
@@ -18,13 +35,9 @@ if (interfaces.join() !== 'lo') throw new Error(`Tests require a loopback-only n
   const root = mkdtempSync(join(homedir(), '.ssh-axi-test-'))
   let status = 1
   try {
-    const { name, version, dependencies, devDependencies } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as {
-      name: string, version: string, dependencies: Record<string, string>, devDependencies: Record<string, string>
-    }
     const prefix = join(root, 'installed')
     mkdirSync(prefix)
-    writeFileSync(join(prefix, 'package.json'), JSON.stringify({ private: true, dependencies, devDependencies }))
-    copyFileSync(new URL('../pnpm-lock.yaml', import.meta.url), join(prefix, 'pnpm-lock.yaml'))
+    seed(prefix)
     const tarball = join(root, `${name.replace('@', '').replace('/', '-')}-${version}.tgz`)
     const commands: [string, string[]][] = [
       [process.execPath, [process.env.npm_execpath!, 'pack', '--pack-destination', root]],
