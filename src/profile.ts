@@ -16,7 +16,9 @@ export interface Profile {
   privateKey?: SecretRef
   passphrase?: SecretRef
   password?: SecretRef
+  maxTimeoutSeconds?: number
 }
+export const defaultMaxTimeout = 600
 export interface Configuration { version: 1, defaultProfile?: string, profiles: Record<string, Profile> }
 export function profileSecrets(profile: Profile, first?: 'passphrase' | 'status') {
   const definitions = [

@@ -90,7 +90,7 @@
         "idle-timeout": "string",
         "sudo": "boolean"
       },
-      "effect": "read"
+      "effect": "write"
     },
     {
       "command": "connection list",
@@ -118,7 +118,7 @@
         "json": "boolean",
         "idle-timeout": "string"
       },
-      "effect": "read"
+      "effect": "write"
     },
     {
       "command": "connection close",

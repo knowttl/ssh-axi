@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto'
 import { BlockList, isIP, connect, type Socket } from 'node:net'
 import ssh2 from 'ssh2'
 import { SshError } from './errors.js'
-import { profileSecrets, type Profile } from './profile.js'
+import { defaultMaxTimeout, profileSecrets, type Profile } from './profile.js'
 import { checkCommand, containsSecret, Output, secretPatterns } from './output.js'
 
 export const AUTHENTICATION_DEADLINE_MS = 15_000
@@ -29,7 +29,7 @@ export async function authenticate(profile: Profile): Promise<{ authenticated: t
 }
 
 export async function execute(profile: Profile, settings: ExecutionSettings, signal?: AbortSignal): Promise<ExecutionResult> {
-  validateSettings(settings)
+  validateSettings(settings, profile)
   checkCommand(settings.command, profileSecrets(profile).map(secret => secret.value ?? ''))
   const started = performance.now()
   const connection = await openTransport(profile, signal)
@@ -37,10 +37,11 @@ export async function execute(profile: Profile, settings: ExecutionSettings, sig
   finally { await connection.close() }
 }
 
-function validateSettings(settings: ExecutionSettings) {
-  if (!Number.isInteger(settings.timeout) || settings.timeout < 1 || settings.timeout > 600
+export function validateSettings(settings: ExecutionSettings, profile: Profile) {
+  const maxTimeout = profile.maxTimeoutSeconds ?? defaultMaxTimeout
+  if (!Number.isInteger(settings.timeout) || settings.timeout < 1 || settings.timeout > maxTimeout
     || !Number.isInteger(settings.outputLimit) || settings.outputLimit < 0 || settings.outputLimit > 1024 * 1024) {
-    throw new SshError('USAGE', 'Timeout must be 1-600 seconds and output limit 0-1048576 bytes.', 2)
+    throw new SshError('USAGE', `Timeout must be 1-${maxTimeout} seconds for this profile (set maxTimeoutSeconds to change it) and output limit 0-1048576 bytes.`, 2)
   }
   if (settings.sudoPassword !== undefined && typeof settings.sudoPassword !== 'boolean') throw new SshError('USAGE', 'Sudo password mode must be a boolean.', 2)
 }
@@ -137,7 +138,7 @@ export async function openTransport(profile: Profile, signal?: AbortSignal) {
     execute(settings: ExecutionSettings, signal?: AbortSignal): Promise<ExecutionResult> {
       if (closed) throw new SshError('CONNECTION_CLOSED', 'The connection is closed. Open a new connection explicitly.')
       if (active) throw new SshError('CONNECTION_BUSY', 'A command is already active on this connection.')
-      validateSettings(settings)
+      validateSettings(settings, profile)
       checkCommand(settings.command, secrets)
       if (settings.sudoPassword && password === undefined) throw new SshError('USAGE', 'Sudo password input requires a password credential.', 2)
       if (signal?.aborted) throw new SshError('COMMAND_CANCELLED', 'Execution cancelled before dispatch.')

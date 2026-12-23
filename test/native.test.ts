@@ -322,6 +322,60 @@ test('installed exec sends the command without --confirm, preserves bytes and ex
   } finally { await server.close(); await isolated.close() }
 })
 
+test('installed invocation inventory labels every command that changes remote or connection state as a write', async () => {
+  const inventory = JSON.parse(await readFile(join(prefix, 'node_modules', '@knowttl', 'ssh-axi', 'artium-invocations.json'), 'utf8')) as
+    { commands: { command: string, effect: string }[] }
+  const writes = inventory.commands.filter(entry => entry.effect === 'write').map(entry => entry.command).sort()
+  assert.deepEqual(writes, ['connection close', 'connection open', 'connection set', 'exec', 'execution cancel'])
+  assert.ok(inventory.commands.every(entry => entry.effect === 'read' || entry.effect === 'write'))
+})
+
+test('installed exec --sudo runs sudo -n and passes on the host sudo refusal', async () => {
+  const server = await peer(false, '127.0.0.1', 0, (command, stream) => {
+    if (command.includes('denied')) { stream.stderr.write('sudo: a password is required\n'); stream.exit(1) }
+    else { stream.write('root\n'); stream.exit(0) }
+    stream.end()
+  })
+  const isolated = await temporary()
+  try {
+    const path = await configuration(isolated.root, { fixture: server.profile })
+    const allowed = await cli(['exec', 'fixture', '--sudo', '--command', "id -un 'allowed'", '--config', path, '--json'])
+    assert.equal(allowed.code, 0, allowed.stdout + allowed.stderr)
+    const value = JSON.parse(allowed.stdout)
+    assert.equal(value.sudo, true)
+    assert.equal(value.stdout.text, 'root\n')
+    const denied = await cli(['exec', 'fixture', '--sudo', '--command', 'denied', '--config', path, '--json'])
+    assert.equal(denied.code, 1, denied.stdout + denied.stderr)
+    const refusal = JSON.parse(denied.stdout)
+    assert.equal(refusal.stderr.text, 'sudo: a password is required\n')
+    assert.equal(refusal.remoteExit, 1)
+    assert.equal(refusal.sudo, true)
+    assert.deepEqual(server.observations.commandBytes, [
+      String.raw`sudo -n -- /bin/sh -c 'id -un '\''allowed'\'''`,
+      `sudo -n -- /bin/sh -c 'denied'`,
+    ])
+  } finally { await server.close(); await isolated.close() }
+})
+
+test('installed exec caps --timeout at 600s unless the profile sets maxTimeoutSeconds', async () => {
+  const server = await peer(false, '127.0.0.1', 0, (_command, stream) => { stream.exit(0); stream.end() })
+  const isolated = await temporary()
+  try {
+    const capped = await configuration(isolated.root, { fixture: server.profile })
+    const refused = await cli(['exec', 'fixture', '--timeout', '3600s', '--command', 'fixture:long', '--config', capped, '--json'])
+    assert.equal(refused.code, 2, refused.stdout + refused.stderr)
+    assert.equal(JSON.parse(refused.stdout).error.code, 'USAGE')
+    assert.match(JSON.parse(refused.stdout).error.message, /1-600 seconds/)
+    assert.equal(server.observations.transports, 0)
+    const raised = await configuration(isolated.root, { fixture: { ...server.profile, maxTimeoutSeconds: 3600 } })
+    const accepted = await cli(['exec', 'fixture', '--timeout', '3600s', '--command', 'fixture:long', '--config', raised, '--json'])
+    assert.equal(accepted.code, 0, accepted.stdout + accepted.stderr)
+    const beyond = await cli(['exec', 'fixture', '--timeout', '3601s', '--command', 'fixture:long', '--config', raised, '--json'])
+    assert.equal(beyond.code, 2, beyond.stdout + beyond.stderr)
+    assert.deepEqual(server.observations.commandBytes, ['fixture:long'])
+  } finally { await server.close(); await isolated.close() }
+})
+
 test('native exec is open unless SSH_AXI_READ_ONLY is explicitly true', async () => {
   const server = await peer(false, '127.0.0.1', 0, (_command, stream) => { stream.exit(0); stream.end() })
   const isolated = await temporary()
