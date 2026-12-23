@@ -1,13 +1,18 @@
 import { encode } from '@toon-format/toon'
 import { homedir } from 'node:os'
 import { fileURLToPath } from 'node:url'
-import { resolve } from 'node:path'
+import { resolve, sep } from 'node:path'
 import { configPath, loadConfiguration, selectProfile, profileSecrets, type Profile } from './profile.js'
 import { doctor } from './doctor.js'
 import { SshError } from './errors.js'
 import { executeNative } from './native-execution.js'
 
 import { commandHelp, parseArguments } from './arguments.js'
+
+function displayPath(path: string): string {
+  const home = homedir()
+  return home && path.startsWith(home + sep) ? `~${path.slice(home.length)}` : path
+}
 
 function projection(name: string, profile: Profile) {
   return { id: name, address: profile.address, port: profile.port, username: profile.username }
@@ -28,7 +33,7 @@ export async function main(args: readonly string[]): Promise<void> {
     const config = loadConfiguration(path)
     if (['', 'host list', 'profile list'].includes(parsed.command)) {
       const hosts = Object.entries(config.profiles).map(([name, profile]) => projection(name, profile))
-      output({ ...(parsed.command === '' ? { bin: resolve(fileURLToPath(new URL('./main.js', import.meta.url))).replace(homedir(), '~'),
+      output({ ...(parsed.command === '' ? { bin: displayPath(resolve(fileURLToPath(new URL('./main.js', import.meta.url)))),
         description: 'Discover approved SSH hosts and run bounded commands.' } : {}),
         hosts, count: hosts.length, ...(hosts.length ? {} : { message: 'No configured hosts found.' }),
         help: hosts.length ? ['ssh-axi host show <host>', 'ssh-axi doctor <host>'] : ['ssh-axi config path', 'ssh-axi profile list --help'] })
