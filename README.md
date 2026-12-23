@@ -333,6 +333,14 @@ B4 slices also run the rotation suite and require administration, sudo, audit an
 With `ARTIUM_FIXTURE_ROOT` set, `pnpm test` defaults to the full B4.3 hosted requirements.
 See [CONTRIBUTING.md](CONTRIBUTING.md) for contribution guidelines.
 
+### Releases
+
+Merging the release-please pull request tags the release, and the release workflow publishes it to npm only after the merge gate checks pass on that exact commit.
+Its `verify` job runs `pnpm test:full` with network isolation required and no publishing identity, and its `publish` job runs only if `verify` succeeds.
+If `verify` fails, nothing is published, although the tag and GitHub release already exist.
+Fix the cause on `main` in a commit that release-please releases, such as `fix:`, then merge the next release-please pull request to release again.
+Use "Re-run failed jobs" on the release run only for a failure that did not come from the tagged code, because a re-run checks out the same commit.
+
 ## Security
 
 No `SECURITY.md` is present yet; this is pending.
