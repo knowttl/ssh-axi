@@ -56,7 +56,11 @@ test('standalone execution management explains that Artium is required', async (
   }
   const usage = await cli(['unknown', '--json'])
   assert.equal(usage.code, 2)
-  assert.match(JSON.parse(usage.stdout).error.message, /execution list\/show\/cancel \(managed, Artium only\)/)
+  const message: string = JSON.parse(usage.stdout).error.message
+  assert.match(message, /^Use ssh-axi .*, or .* \(managed, Artium only\)\.$/)
+  const listed = message.replace(/^Use ssh-axi | \(managed, Artium only\)\.$| <host>| --command <text>/g, '').split(/, or |, | and /)
+    .flatMap(item => { const [group, verbs] = item.split(' '); return verbs ? verbs.split('/').map(verb => `${group} ${verb}`) : [group!] })
+  assert.deepEqual(listed.sort(), Object.keys(commands).filter(Boolean).sort())
 })
 
 test('home view shortens bin only beneath the home directory', async () => {

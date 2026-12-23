@@ -4,9 +4,16 @@ import { SshError } from './errors.js'
 export const commands: Record<string, { arguments: number, description: string, flags?: Record<string, string> }> = schema['x-commands']
 export const flagHelp = '--json, --help, --config <absolute-path>, --profile <name>'
 
+const isManaged = (command: string) => command.startsWith('execution ') || command.startsWith('connection ')
+const standaloneUsage = Object.keys(commands).filter(name => name && !isManaged(name))
+  .map(name => name === 'exec' ? 'exec <host> --command <text>' : `${name}${commands[name]!.arguments ? ' <host>' : ''}`)
+const managedUsage = [...new Set(Object.keys(commands).filter(isManaged).map(name => name.split(' ')[0]!))]
+  .map(group => `${group} ${Object.keys(commands).filter(name => name.startsWith(`${group} `)).map(name => name.split(' ')[1]).join('/')}`)
+const usageMessage = `Use ssh-axi ${standaloneUsage.join(', ')}, or ${managedUsage.join(' and ')} (managed, Artium only).`
+
 export function commandHelp(command: string, hosted = false) {
   const definition = commands[command]!
-  const managed = command.startsWith('execution ') || command.startsWith('connection ')
+  const managed = isManaged(command)
   const hostedExec = hosted && command === 'exec'
   const invocation = managed || hostedExec ? 'artium-axi ssh-axi' : 'ssh-axi'
   const argument = managed && command !== 'connection open' ? ' <id>' : ' <host>'
@@ -17,7 +24,7 @@ export function commandHelp(command: string, hosted = false) {
   return {
     description: definition.description,
     ...(managed ? { availability: 'Managed (Artium) only; use artium-axi ssh-axi.' } : {}),
-    ...(command === '' ? { commands: Object.keys(commands).filter(Boolean).map(name => `${name}${name.startsWith('execution ') || name.startsWith('connection ') ? ' (managed, Artium only)' : ''}`) } : {}),
+    ...(command === '' ? { commands: Object.keys(commands).filter(Boolean).map(name => `${name}${isManaged(name) ? ' (managed, Artium only)' : ''}`) } : {}),
     flags: (hosted ? '--json, --help' : flagHelp) + Object.entries(definition.flags ?? {}).map(([key, type]) => `, --${key}${type === 'boolean' ? '' : ' <value>'}`).join(''),
     ...(command === 'exec' ? { defaults: { timeout: '60s', outputLimit: '65536 bytes', detach: false, sudo: false } } : {}),
     examples: command === '' ? ['ssh-axi host list', 'ssh-axi doctor <host>', 'ssh-axi config path']
@@ -62,7 +69,7 @@ export function parseArguments(args: readonly string[]) {
   const selectedDoctor = command === 'doctor' && positional.length === count
   const receiptLookup = command === 'execution show' && positional.length === count
   if (!definition || positional.length !== count + definition.arguments && !selectedDoctor && !receiptLookup && !(help && positional.length === count)) {
-    throw new SshError('USAGE', 'Use ssh-axi host list, host show <host>, doctor <host>, exec <host> --command <text>, or execution list/show/cancel (managed, Artium only).', 2)
+    throw new SshError('USAGE', usageMessage, 2)
   }
   if (['doctor', 'host show', 'exec'].includes(command) && positional[count] !== undefined) {
     if (profile !== undefined) throw new SshError('USAGE', 'Use the host argument to select the profile for this command.', 2)
