@@ -1,7 +1,9 @@
 import schema from '../axi-credential.schema.json' with { type: 'json' }
 import { SshError } from './errors.js'
+import { defaultMaxTimeout } from './profile.js'
 
-export const commands: Record<string, { arguments: number, description: string, flags?: Record<string, string> }> = schema['x-commands']
+export const commands: Record<string, { arguments: number, effect: string, description: string, flags?: Record<string, string> }> = schema['x-commands']
+export const maxTimeoutCeiling = 86400
 export const flagHelp = '--json, --help, --config <absolute-path>, --profile <name>'
 
 const isManaged = (command: string) => command.startsWith('execution ') || command.startsWith('connection ')
@@ -26,7 +28,8 @@ export function commandHelp(command: string, hosted = false) {
     ...(managed ? { availability: 'Managed (Artium) only; use artium-axi ssh-axi.' } : {}),
     ...(command === '' ? { commands: Object.keys(commands).filter(Boolean).map(name => `${name}${isManaged(name) ? ' (managed, Artium only)' : ''}`) } : {}),
     flags: (hosted ? '--json, --help' : flagHelp) + Object.entries(definition.flags ?? {}).map(([key, type]) => `, --${key}${type === 'boolean' ? '' : ' <value>'}`).join(''),
-    ...(command === 'exec' ? { defaults: { timeout: '60s', outputLimit: '65536 bytes', detach: false, sudo: false } } : {}),
+    ...(command === 'exec' ? { defaults: { timeout: '60s', maxTimeout: `${defaultMaxTimeout}s unless the profile sets maxTimeoutSeconds`, outputLimit: '65536 bytes', detach: false, sudo: false } } : {}),
+    ...(command === 'exec' && !hosted ? { sudo: 'Native --sudo runs sudo -n without a password, so the host sudoers policy decides.' } : {}),
     examples: command === '' ? ['ssh-axi host list', 'ssh-axi doctor <host>', 'ssh-axi config path']
       : [`${invocation} ${usage}`, `${invocation} ${usage} --json`],
   }
@@ -80,8 +83,8 @@ export function parseArguments(args: readonly string[]) {
   const timeout = typeof timeoutValue === 'string' && /^\d+s?$/.test(timeoutValue) ? Number(timeoutValue.replace(/s$/, '')) : NaN
   const outputValue = values['output-limit'] ?? '65536'
   const outputLimit = typeof outputValue === 'string' && /^\d+$/.test(outputValue) ? Number(outputValue) : NaN
-  if (command === 'exec' && (!Number.isInteger(timeout) || timeout < 1 || timeout > 600 || !Number.isInteger(outputLimit) || outputLimit < 0 || outputLimit > 1024 * 1024)) {
-    throw new SshError('USAGE', 'Use --timeout 1s-600s and --output-limit 0-1048576 (bytes).', 2)
+  if (command === 'exec' && (!Number.isInteger(timeout) || timeout < 1 || timeout > maxTimeoutCeiling || !Number.isInteger(outputLimit) || outputLimit < 0 || outputLimit > 1024 * 1024)) {
+    throw new SshError('USAGE', `Use --timeout 1s-${maxTimeoutCeiling}s, within the profile's maxTimeoutSeconds (default ${defaultMaxTimeout}s), and --output-limit 0-1048576 (bytes).`, 2)
   }
   return { command, json, help, config, profile, values, timeout, outputLimit, id: positional[count] }
 }

@@ -64,7 +64,10 @@ ssh-axi exec <host> --command <text>
 
 Shared flags: `--json`, `--help`, `--config <absolute-path>`, `--profile <name>`.
 `exec` also accepts `--command`, `--confirm`, `--timeout`, `--output-limit`, `--detach`, `--request-key`, `--sudo` and `--connection`.
-`--detach`, `--request-key`, `--sudo` and `--connection` depend on the Artium host extension.
+`--detach`, `--request-key` and `--connection` depend on the Artium host extension.
+Native `--sudo` runs the command as `sudo -n -- /bin/sh -c <quoted-command>` and never sends a password.
+The host needs a POSIX login shell and `/bin/sh` for `--sudo`.
+The host's sudoers policy decides, and a refusal such as `sudo: a password is required` is returned as the command's own stderr and exit code.
 Native `exec` accepts and ignores `--confirm`.
 `execution list`, `execution show`, `execution cancel` and the `connection` commands are managed (Artium) only; standalone calls return `HOSTED_REQUIRED`.
 Run `ssh-axi <command> --help` for the exact flags of each command.
@@ -212,6 +215,8 @@ Profiles use the following template; replace the address, allowed IP and indepen
 ```
 
 The strict profile contract is shipped as `axi-credential.schema.json`.
+Its `x-commands` entries label each command `read` or `write`, and `artium-invocations.json` carries the same labels.
+`exec`, `connection open`, `connection set`, `connection close` and `execution cancel` are writes.
 Server keys require independent verification, and at most two approved keys may overlap during rotation.
 
 ### Credentials
@@ -264,6 +269,7 @@ Unknown arguments and flags fail with exit code 2.
 Operational failures use exit code 1.
 A remote exit such as 7 produces the same CLI exit code.
 The default command deadline is 60 seconds, adjustable with `--timeout 1s` through `600s` within host ceilings.
+A profile can raise or lower the upper bound with `maxTimeoutSeconds`, from 1 through 86400 seconds.
 Both streams are drained, retaining up to 65536 bytes each by default.
 `--output-limit <bytes>` sets retention from 0 through 1048576 bytes per stream, subject to managed host ceilings.
 Retained text is a complete UTF-8 prefix of sanitized output, independent of SSH chunk boundaries.
@@ -277,7 +283,7 @@ Without remote status, `termination` remains `unknown`, including after deadline
 ## Limitations
 
 - Native execution is one-shot; agents, forwarding and interactive shells are unavailable.
-- Managed executions, connections and sudo require the matching Artium extensions.
+- Managed executions, connections and password sudo require the matching Artium extensions.
 - Actual ordinary-account non-elevation and successful non-root passwordless elevation remain commissioning checks; controlled peers establish account, key and command selection only.
 - On Windows the default configuration path is `%APPDATA%/ssh-axi/config.json`, with an absolute `APPDATA` required.
   DACL verification and native Windows evidence remain pending, so protected-file operations fail closed there.
