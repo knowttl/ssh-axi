@@ -1,6 +1,6 @@
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFile, readdir, mkdir, writeFile, chmod, symlink } from 'node:fs/promises'
+import { readFile, readdir, mkdir, writeFile, chmod, symlink, realpath } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { decode } from '@toon-format/toon'
 import { temporary, run, configuration, peer, privateKey, passphrase, digest } from './support.ts'
@@ -61,6 +61,16 @@ test('standalone execution management explains that Artium is required', async (
   const listed = message.replace(/^Use ssh-axi | \(managed, Artium only\)\.$| <host>| --command <text>/g, '').split(/, or |, | and /)
     .flatMap(item => { const [group, verbs] = item.split(' '); return verbs ? verbs.split('/').map(verb => `${group} ${verb}`) : [group!] })
   assert.deepEqual(listed.sort(), Object.keys(commands).filter(Boolean).sort())
+})
+
+test('home view shortens bin only beneath the home directory', async () => {
+  const root = await realpath(prefix)
+  const bin = await realpath(join(prefix, 'node_modules', '@knowttl', 'ssh-axi', 'dist', 'main.js'))
+  for (const [home, expected] of [[root, `~${bin.slice(root.length)}`], ['/', bin], [root.slice(0, -2), bin], ['/node_modules', bin]]) {
+    const result = await cli(['--json'], { HOME: home })
+    assert.equal(result.code, 0, result.stdout + result.stderr)
+    assert.equal(JSON.parse(result.stdout).bin, expected, `HOME=${home}`)
+  }
 })
 
 test('hosted exec help describes the requested command without selecting credentials', async () => {
