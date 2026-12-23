@@ -304,7 +304,9 @@ On Linux, `scripts/netns.ts` first tries `unshare` with `ip` and `mount`, and th
 If that setup fails, as it can on Ubuntu 24.04 with AppArmor restrictions, the wrapper tries Docker with `--network none` and a private `/tmp`.
 The Docker tier uses the Node and pnpm versions pinned in `scripts/netns.Dockerfile` and mounts the local pnpm store and metadata cache when present.
 If neither tier is available, the wrapper prints `netns: skipped` with the reason and exits successfully without running the test workload.
-Set `SSH_AXI_TEST_REQUIRE_NETNS=1` to make the wrapper print `netns: unavailable` and exit with status 2, as the maintainer's merge gate does when it runs `pnpm test:selective` and an independent review.
+Set `SSH_AXI_TEST_REQUIRE_NETNS=1` to make the wrapper print `netns: unavailable` and exit with status 2 instead.
+`pnpm test:full` sets it only for its final `pnpm test:selective` step, so the full check fails when neither tier is available, while its earlier `pnpm test:wrapper` step skips the tests that need isolation unless the caller sets the variable.
+The maintainer's merge gate requires `pnpm install --frozen-lockfile --config.confirm-modules-purge=false && pnpm test:full` to pass before an independent review.
 Test preparation packs the local package and installs it offline into a clean prefix inside network isolation, reusing the project lockfile.
 Run `pnpm install --frozen-lockfile` first to populate the local dependency store.
 Before isolation starts, the test launcher resolves the locked dependencies in a temporary directory to fill any gaps in the pnpm metadata cache, without changing the project lockfile.
