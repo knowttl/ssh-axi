@@ -66,6 +66,7 @@ Shared flags: `--json`, `--help`, `--config <absolute-path>`, `--profile <name>`
 `exec` also accepts `--command`, `--confirm`, `--timeout`, `--output-limit`, `--detach`, `--request-key`, `--sudo` and `--connection`.
 `--detach`, `--request-key` and `--connection` depend on the Artium host extension.
 Native `--sudo` runs the command as `sudo -n -- /bin/sh -c <quoted-command>` and never sends a password.
+The host needs a POSIX login shell and `/bin/sh` for `--sudo`.
 The host's sudoers policy decides, and a refusal such as `sudo: a password is required` is returned as the command's own stderr and exit code.
 Native `exec` accepts and ignores `--confirm`.
 `execution list`, `execution show`, `execution cancel` and the `connection` commands are managed (Artium) only; standalone calls return `HOSTED_REQUIRED`.
@@ -268,7 +269,7 @@ Unknown arguments and flags fail with exit code 2.
 Operational failures use exit code 1.
 A remote exit such as 7 produces the same CLI exit code.
 The default command deadline is 60 seconds, adjustable with `--timeout 1s` through `600s` within host ceilings.
-A profile can raise the upper bound with `maxTimeoutSeconds`, up to 86400 seconds.
+A profile can raise or lower the upper bound with `maxTimeoutSeconds`, from 1 through 86400 seconds.
 Both streams are drained, retaining up to 65536 bytes each by default.
 `--output-limit <bytes>` sets retention from 0 through 1048576 bytes per stream, subject to managed host ceilings.
 Retained text is a complete UTF-8 prefix of sanitized output, independent of SSH chunk boundaries.

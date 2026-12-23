@@ -357,6 +357,24 @@ test('installed exec --sudo runs sudo -n and passes on the host sudo refusal', a
   } finally { await server.close(); await isolated.close() }
 })
 
+test('installed exec --sudo checks the command before shell quoting can change it', async () => {
+  const secret = "CANARY-it's-protected"
+  const server = await peer(false, '127.0.0.1', 0, (_command, stream) => { stream.exit(0); stream.end() },
+    context => { if (context.method === 'password' && context.password === secret) context.accept(); else context.reject(['password']) })
+  const isolated = await temporary()
+  try {
+    const { privateKey: _key, passphrase: _passphrase, ...rest } = server.profile
+    const path = await configuration(isolated.root, { fixture: { ...rest, password: { env: 'TEST_PASSWORD' } } as typeof server.profile })
+    for (const sudo of [[], ['--sudo']]) for (const [command, code] of [[`echo "${secret}"`, 'SECRET_IN_COMMAND'], ['', 'COMMAND_INVALID']] as const) {
+      const result = await cli(['exec', 'fixture', ...sudo, '--command', command, '--config', path, '--json'], { TEST_PASSWORD: secret })
+      assert.notEqual(result.code, 0, result.stdout)
+      assert.equal(JSON.parse(result.stdout).error.code, code)
+      assert.ok(!(result.stdout + result.stderr).includes(secret))
+    }
+    assert.deepEqual(server.observations.commandBytes, [])
+  } finally { await server.close(); await isolated.close() }
+})
+
 test('installed exec caps --timeout at 600s unless the profile sets maxTimeoutSeconds', async () => {
   const server = await peer(false, '127.0.0.1', 0, (_command, stream) => { stream.exit(0); stream.end() })
   const isolated = await temporary()
