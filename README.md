@@ -22,13 +22,15 @@ npm install --global @knowttl/ssh-axi
 ssh-axi
 ```
 
-With no configuration, the home view lists no hosts and points to `ssh-axi config path`:
+With no configuration, the home view shows the installed path, lists no hosts and points to `ssh-axi config path`:
 
 ```text
+bin: /usr/local/lib/node_modules/@knowttl/ssh-axi/dist/main.js
 description: Discover approved SSH hosts and run bounded commands.
 hosts: []
 count: 0
 message: No configured hosts found.
+help[2]: ssh-axi config path,ssh-axi profile list --help
 ```
 
 Create a profile (see [Configuration](#configuration)), then run the first authenticated read:
