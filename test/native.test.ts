@@ -401,7 +401,7 @@ test('installed exec caps --timeout at 600s unless the profile sets maxTimeoutSe
     const refused = await cli(['exec', 'fixture', '--timeout', '3600s', '--command', 'fixture:long', '--config', capped, '--json'])
     assert.equal(refused.code, 2, refused.stdout + refused.stderr)
     assert.equal(JSON.parse(refused.stdout).error.code, 'USAGE')
-    assert.match(JSON.parse(refused.stdout).error.message, /1-600 seconds/)
+    assert.match(JSON.parse(refused.stdout).error.message, /1-600 seconds for this profile \(set maxTimeoutSeconds to change it\)/)
     assert.equal(server.observations.transports, 0)
     const raised = await configuration(isolated.root, { fixture: { ...server.profile, maxTimeoutSeconds: 3600 } })
     const accepted = await cli(['exec', 'fixture', '--timeout', '3600s', '--command', 'fixture:long', '--config', raised, '--json'])

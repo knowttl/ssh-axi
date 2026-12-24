@@ -57,7 +57,7 @@ export async function main(args: readonly string[]): Promise<void> {
         ...Object.fromEntries(secrets.map(secret => [`${secret.name}Source`, secret.source])), network: 'not checked' })
       return
     }
-    output({ host: selected.name, ...await doctor(selected.profile), commandsExecuted: 0 })
+    output({ host: selected.name, ...await doctor(selected.profile, true), commandsExecuted: 0 })
   } catch (error) {
     const safe = error instanceof SshError ? error : new SshError('INTERNAL_ERROR', 'The SSH operation failed.')
     output({ error: { code: safe.code, message: safe.message }, help: ['ssh-axi --help'] })

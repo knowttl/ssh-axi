@@ -28,17 +28,17 @@ export async function authenticate(profile: Profile): Promise<{ authenticated: t
   return { authenticated: true, address: connection.address }
 }
 
-export async function execute(profile: Profile, settings: ExecutionSettings, signal?: AbortSignal): Promise<ExecutionResult> {
-  validateSettings(settings, profile)
+export async function execute(profile: Profile, settings: ExecutionSettings, signal?: AbortSignal, native = false): Promise<ExecutionResult> {
+  validateSettings(settings, profile, native)
   checkCommand(settings.command, profileSecrets(profile).map(secret => secret.value ?? ''))
   const started = performance.now()
-  const connection = await openTransport(profile, signal)
+  const connection = await openTransport(profile, signal, native)
   try { return { ...await connection.execute(settings, signal), durationMs: Math.round(performance.now() - started) } }
   finally { await connection.close() }
 }
 
 export function validateSettings(settings: ExecutionSettings, profile: Profile, native = false) {
-  const maxTimeout = profile.maxTimeoutSeconds ?? defaultMaxTimeout
+  const maxTimeout = native ? profile.maxTimeoutSeconds ?? defaultMaxTimeout : defaultMaxTimeout
   if (!Number.isInteger(settings.timeout) || settings.timeout < 1 || settings.timeout > maxTimeout
     || !Number.isInteger(settings.outputLimit) || settings.outputLimit < 0 || settings.outputLimit > 1024 * 1024) {
     throw new SshError('USAGE', `Timeout must be 1-${maxTimeout} seconds${native ? ' for this profile (set maxTimeoutSeconds to change it)' : ''} and output limit 0-1048576 bytes.`, 2)
@@ -48,7 +48,7 @@ export function validateSettings(settings: ExecutionSettings, profile: Profile, 
 
 // Each command starts a fresh channel. The private worker retains only the
 // authenticated transport and its lifetime secret protection between commands.
-export async function openTransport(profile: Profile, signal?: AbortSignal) {
+export async function openTransport(profile: Profile, signal?: AbortSignal, native = false) {
   const resolved = profileSecrets(profile, 'passphrase')
   const passphrase = resolved.find(secret => secret.name === 'passphrase')?.value
   const key = resolved.find(secret => secret.name === 'privateKey')?.value
@@ -138,7 +138,7 @@ export async function openTransport(profile: Profile, signal?: AbortSignal) {
     execute(settings: ExecutionSettings, signal?: AbortSignal): Promise<ExecutionResult> {
       if (closed) throw new SshError('CONNECTION_CLOSED', 'The connection is closed. Open a new connection explicitly.')
       if (active) throw new SshError('CONNECTION_BUSY', 'A command is already active on this connection.')
-      validateSettings(settings, profile)
+      validateSettings(settings, profile, native)
       checkCommand(settings.command, secrets)
       if (settings.sudoPassword && password === undefined) throw new SshError('USAGE', 'Sudo password input requires a password credential.', 2)
       if (signal?.aborted) throw new SshError('COMMAND_CANCELLED', 'Execution cancelled before dispatch.')

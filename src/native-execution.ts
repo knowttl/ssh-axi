@@ -25,7 +25,7 @@ export async function executeNative(host: string, profile: Profile, parsed: Retu
   process.once('SIGINT', cancel)
   try {
     return { id, host, account: profile.username, sudo, connectionId: null, startedAt,
-      ...await executeCommand(profile, { command, timeout, outputLimit: parsed.outputLimit }, cancellation.signal),
+      ...await executeCommand(profile, { command, timeout, outputLimit: parsed.outputLimit }, cancellation.signal, true),
       finishedAt: new Date().toISOString(), help: ['Inspect remote state before retrying an uncertain execution. No automatic replay.'] }
   } finally { process.off('SIGINT', cancel) }
 }

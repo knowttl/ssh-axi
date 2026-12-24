@@ -4,8 +4,9 @@ import { fork } from 'node:child_process'
 import { once } from 'node:events'
 import { parseArguments } from '../dist/arguments.js'
 import { checkCommand } from '../dist/output.js'
-import type { ExecutionSettings } from '../dist/authenticate.js'
-import type { Profile } from '../dist/profile.js'
+import { execute, openTransport, validateSettings, type ExecutionSettings } from '../dist/authenticate.js'
+import { doctor, executeCommand } from '../dist/doctor.js'
+import { validateProfile, type Profile } from '../dist/profile.js'
 import { configuration, peer, temporary } from './support.ts'
 
 // Artium keeps the access of ssh-axi 0.2.0 in hosted runs. The expected texts below are that release's.
@@ -16,10 +17,22 @@ const hosts = [{ id: 'lab', address: '127.0.0.1', port: 22, username: 'ordinary'
 const invalidProfile = 'Invalid SSH profile; use the packaged credential schema. Secret fields require env or file references.'
 const invalidSettings = 'Timeout must be 1-600 seconds and output limit 0-1048576 bytes.'
 
+// Prints every message a hosted run sends its private worker, ahead of the run's own output.
+const recorder = `data:text/javascript,${encodeURIComponent(`import childProcess from 'node:child_process'
+import { syncBuiltinESMExports } from 'node:module'
+const { fork } = childProcess
+childProcess.fork = (...args) => {
+  const child = fork(...args), send = child.send
+  child.send = (message, ...rest) => { console.log(JSON.stringify({ sent: message })); return send.call(child, message, ...rest) }
+  return child
+}
+syncBuiltinESMExports()`)}`
+
 interface Reply { ok: boolean, result?: { outcome: string, stdout: { text: string, withheld: boolean } }, error?: { code: string, message: string } }
 
 async function fixture(use: (context: { commands: string[], transports: () => number,
-  hosted: (args: string[], context: object, profile?: Partial<Profile>) => Promise<{ code: number | null, value: any }>
+  profile: Profile
+  hosted: (args: string[], context: object, profile?: Partial<Profile>) => Promise<{ code: number | null, value: any, sent: any[] }>
   connection: (requests: { operation: string, settings?: Partial<ExecutionSettings> }[], profile?: Partial<Profile>) => Promise<Reply[]> }) => Promise<void>) {
   const server = await peer(false, '127.0.0.1', 0, (command, stream) => {
     const reply = () => { stream.write(command.includes('print-shifted') ? shifted : 'ok'); stream.exit(0); stream.end() }
@@ -34,18 +47,19 @@ async function fixture(use: (context: { commands: string[], transports: () => nu
   })
   const isolated = await temporary()
   const { privateKey: _key, passphrase: _phrase, ...host } = server.profile
-  const start = async (module: string, args: string[], changes: Partial<Profile>) => fork(new URL(`../dist/${module}`, import.meta.url), args, { execArgv: [],
+  const start = async (module: string, args: string[], changes: Partial<Profile>) => fork(new URL(`../dist/${module}`, import.meta.url), args, { execArgv: ['--import', recorder],
     env: { SSH_AXI_CONFIG: await configuration(isolated.root, { artium: { ...host, password: { env: 'TEST_HOSTED_PASSWORD' }, ...changes } }), TEST_HOSTED_PASSWORD: password },
     stdio: ['ignore', 'pipe', 'pipe', 'ipc'] })
   try {
-    await use({ commands: server.observations.commandBytes, transports: () => server.observations.transports,
+    await use({ profile: { ...host, password: { env: 'TEST_HOSTED_PASSWORD' } }, commands: server.observations.commandBytes, transports: () => server.observations.transports,
       async hosted(args, context, profile = {}) {
         const child = await start('hosted.js', [...args, '--json'], profile)
         let output = ''
         child.stdout!.on('data', bytes => { output += String(bytes) })
         child.send({ revision: 1, hosts, ...context })
         const [code] = await once(child, 'close')
-        return { code, value: JSON.parse(output) }
+        const lines = output.trimEnd().split('\n').map(line => JSON.parse(line))
+        return { code, value: lines.pop(), sent: lines.map(line => line.sent) }
       },
       async connection(requests, profile = {}) {
         const child = await start('connection-worker.js', [], profile)
@@ -67,11 +81,50 @@ test('hosted profiles refuse maxTimeoutSeconds as an unknown field before any tr
     for (const maxTimeoutSeconds of [30, 3600]) {
       for (const context of [{}, { execution: settings }]) {
         const result = await hosted(context.execution ? ['exec', 'lab'] : ['doctor', 'lab'], context, { maxTimeoutSeconds })
-        assert.deepEqual(result, { code: 1, value: { error: { code: 'CONFIG_INVALID', message: invalidProfile } } })
+        assert.deepEqual(result, { code: 1, value: { error: { code: 'CONFIG_INVALID', message: invalidProfile } }, sent: [] })
       }
       assert.deepEqual((await connection([{ operation: 'open' }], { maxTimeoutSeconds }))[0]!.error, { code: 'CONFIG_INVALID', message: invalidProfile })
     }
     assert.equal(transports(), 0)
+  })
+})
+
+test('library calls ignore the wider timeout of a profile unless the caller opts in', async context => {
+  process.env.TEST_HOSTED_PASSWORD = password
+  context.after(() => { delete process.env.TEST_HOSTED_PASSWORD })
+  await fixture(async ({ profile, commands, transports }) => {
+    const wide = { ...profile, maxTimeoutSeconds: 3600 }, long = { ...settings, timeout: 601 }
+    const refused = { code: 'USAGE', message: invalidSettings }, unknownField = { code: 'CONFIG_INVALID', message: invalidProfile }
+    assert.throws(() => validateSettings(long, wide), refused)
+    await assert.rejects(execute(wide, long), refused)
+    await assert.rejects(executeCommand(wide, long), unknownField)
+    await assert.rejects(executeCommand(wide, settings), unknownField)
+    await assert.rejects(doctor(wide), unknownField)
+    assert.throws(() => validateProfile({ ...profile, maxTimeoutSeconds: undefined }), unknownField)
+    assert.equal(transports(), 0)
+    const connection = await openTransport(wide)
+    try { assert.throws(() => connection.execute(long), refused) } finally { await connection.close() }
+    assert.deepEqual(commands, [])
+    assert.equal((await executeCommand(wide, long, undefined, true)).outcome, 'completed')
+    assert.deepEqual(await doctor(wide, true), { authenticated: true, address: '127.0.0.1' })
+  })
+})
+
+test('no profile, argument or request turns a hosted run native', async () => {
+  await fixture(async ({ hosted, commands }) => {
+    const native = { native: true }, execution = { ...settings, ...native }
+    for (const [args, context] of [[['exec', 'lab'], { ...native, execution }], [['doctor', 'lab'], native]] as const) {
+      const { value, sent } = await hosted([...args], context)
+      assert.equal(value.error, undefined)
+      assert.deepEqual(sent.map(message => Object.hasOwn(message, 'native')), [false])
+    }
+    const long = await hosted(['exec', 'lab'], { ...native, execution: { ...execution, timeout: 601 } })
+    assert.deepEqual(long.value, { error: { code: 'USAGE', message: invalidSettings } })
+    const profile = await hosted(['exec', 'lab'], { execution: settings }, native as Partial<Profile>)
+    assert.deepEqual([profile.value.error.code, profile.sent], ['CONFIG_INVALID', []])
+    const argument = await hosted(['exec', 'lab', '--native'], { execution: settings })
+    assert.deepEqual([argument.value.error.code, argument.sent], ['USAGE', []])
+    assert.deepEqual(commands, ['id'])
   })
 })
 

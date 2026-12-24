@@ -14,11 +14,11 @@ process.once('message', async (value: unknown) => {
     if (!value || typeof value !== 'object' || Array.isArray(value)) throw new SshError('IPC_INVALID', 'Invalid worker request.')
     const request = value as Record<string, unknown>
     if (request.revision !== 1 || !['doctor', 'exec'].includes(String(request.operation))
-      || Object.keys(request).some(key => !['revision', 'operation', 'profile', 'settings'].includes(key))) throw new SshError('IPC_INVALID', 'Incompatible worker protocol.')
-    // The supervising parent already applied the hosted rules when it loaded this profile.
-    const profile = validateProfile(request.profile, true)
+      || Object.keys(request).some(key => !['revision', 'operation', 'profile', 'settings', 'native'].includes(key))) throw new SshError('IPC_INVALID', 'Incompatible worker protocol.')
+    const native = request.native === true
+    const profile = validateProfile(request.profile, native)
     const result = request.operation === 'doctor' ? await authenticate(profile)
-      : await execute(profile, request.settings as ExecutionSettings, cancellation.signal)
+      : await execute(profile, request.settings as ExecutionSettings, cancellation.signal, native)
     process.exitCode = 0
     process.send!({ ok: true, result }, undefined, undefined, () => process.disconnect())
   } catch (error) {

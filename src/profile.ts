@@ -42,7 +42,7 @@ const profileName = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/
 
 // maxTimeoutSeconds is a native setting. Hosted profiles keep refusing it, so the host's own ceiling stays the only one.
 export function validateProfile(value: unknown, native = false): Profile {
-  if (!validate(value) || !native && value.maxTimeoutSeconds !== undefined || value.allowedAddresses.some(address => !isIP(address))) {
+  if (!validate(value) || !native && 'maxTimeoutSeconds' in value || value.allowedAddresses.some(address => !isIP(address))) {
     throw new SshError('CONFIG_INVALID', 'Invalid SSH profile; use the packaged credential schema. Secret fields require env or file references.')
   }
   return value
