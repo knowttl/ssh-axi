@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import { executeCommand } from './doctor.js'
-import { assertWritable, defaultMaxTimeout, profileSecrets, type Profile } from './profile.js'
+import { assertWritable, profileSecrets, type Profile } from './profile.js'
 import { checkCommand } from './output.js'
 import { SshError } from './errors.js'
 import { validateSettings } from './authenticate.js'
-import type { parseArguments } from './arguments.js'
+import { defaultMaxTimeout, type parseArguments } from './arguments.js'
 
 export async function executeNative(host: string, profile: Profile, parsed: ReturnType<typeof parseArguments>) {
   if (parsed.values.detach || parsed.values['request-key'] || parsed.values.connection) throw new SshError('HOSTED_REQUIRED', 'This option requires a managed execution and matching host grants.')
