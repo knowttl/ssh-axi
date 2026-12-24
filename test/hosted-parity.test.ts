@@ -1,8 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { fork } from 'node:child_process'
+import { execFileSync, fork } from 'node:child_process'
 import { once } from 'node:events'
-import { readFileSync } from 'node:fs'
 import { parseArguments } from '../dist/arguments.js'
 import { checkCommand } from '../dist/output.js'
 import { execute, openTransport, validateSettings, type ExecutionSettings } from '../dist/authenticate.js'
@@ -152,9 +151,13 @@ test('the parser Artium imports keeps the 600 second ceiling without any hosted 
 })
 
 test('the modules Artium imports load no package', () => {
-  const imports = (file: URL): string[] => [...readFileSync(file, 'utf8').matchAll(/^(?:import|export) (?:[^'"]* from )?['"]([^'"]+)['"]/gm)]
-    .flatMap(([, name]) => name!.startsWith('.') && name!.endsWith('.js') ? imports(new URL(name!, file)) : [name!])
-  for (const module of ['arguments', 'output']) assert.deepEqual(imports(new URL(`../dist/${module}.js`, import.meta.url)).filter(name => !name.startsWith('.') && !name.startsWith('node:')), [], module)
+  const load = `import { registerHooks } from 'node:module'
+const loaded = []
+registerHooks({ resolve: (name, context, next) => { loaded.push(name); return next(name, context) } })
+await import(process.argv[1])
+console.log(JSON.stringify(loaded.filter(name => !/^(file:|node:|[.]{1,2}[/])/.test(name))))`
+  for (const module of ['arguments', 'output'])
+    assert.equal(execFileSync(process.execPath, ['--input-type=module', '--eval', load, new URL(`../dist/${module}.js`, import.meta.url).href], { encoding: 'utf8' }), '[]\n', module)
 })
 
 test('password sudo sends the command line that existing sudoers rules match', async () => {
