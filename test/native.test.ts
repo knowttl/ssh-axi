@@ -85,7 +85,7 @@ test('hosted exec help describes the requested command without selecting credent
   const help = JSON.parse(stdout)
   assert.equal(help.description, commands.exec!.description)
   assert.match(help.flags, /--command <value>/)
-  assert.equal(help.defaults.timeout, '60s, or maxTimeoutSeconds if the profile sets it lower')
+  assert.equal(help.defaults.timeout, '60s')
   assert.deepEqual(help.examples, [
     'artium-axi ssh-axi exec <host> --command <text> --confirm',
     'artium-axi ssh-axi exec <host> --command <text> --confirm --json',
@@ -401,7 +401,7 @@ test('installed exec caps --timeout at 600s unless the profile sets maxTimeoutSe
     const refused = await cli(['exec', 'fixture', '--timeout', '3600s', '--command', 'fixture:long', '--config', capped, '--json'])
     assert.equal(refused.code, 2, refused.stdout + refused.stderr)
     assert.equal(JSON.parse(refused.stdout).error.code, 'USAGE')
-    assert.match(JSON.parse(refused.stdout).error.message, /1-600 seconds/)
+    assert.match(JSON.parse(refused.stdout).error.message, /1-600 seconds for this profile \(set maxTimeoutSeconds to change it\)/)
     assert.equal(server.observations.transports, 0)
     const raised = await configuration(isolated.root, { fixture: { ...server.profile, maxTimeoutSeconds: 3600 } })
     const accepted = await cli(['exec', 'fixture', '--timeout', '3600s', '--command', 'fixture:long', '--config', raised, '--json'])
@@ -444,12 +444,14 @@ test('secret command refusal occurs before transport', async () => {
   const isolated = await temporary()
   try {
     const path = await configuration(isolated.root, { fixture: server.profile })
-    const secret = await cli(['exec', 'fixture', '--config', path, '--json', '--command', `echo ${Buffer.from(passphrase).toString('base64')}`])
-    assert.deepEqual(JSON.parse(secret.stdout).error, {
-      code: 'SECRET_IN_COMMAND',
-      message: 'Command contains protected material. The command was not dispatched.',
-    })
-    assert.doesNotMatch(secret.stdout + secret.stderr, /CANARY/)
+    for (const value of [passphrase, `user:${passphrase}`]) {
+      const secret = await cli(['exec', 'fixture', '--config', path, '--json', '--command', `echo ${Buffer.from(value).toString('base64')}`])
+      assert.deepEqual(JSON.parse(secret.stdout).error, {
+        code: 'SECRET_IN_COMMAND',
+        message: 'Command contains protected material. The command was not dispatched.',
+      })
+      assert.doesNotMatch(secret.stdout + secret.stderr, /CANARY/)
+    }
     assert.equal(server.observations.transports, 0)
   } finally { await server.close(); await isolated.close() }
 })

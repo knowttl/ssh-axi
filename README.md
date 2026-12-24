@@ -102,6 +102,7 @@ artium-axi ssh-axi connection close <connection-id>
 Artium supplies authenticated host grants, separate ordinary and sudo account bindings, encrypted SSH credentials, private IPC and one isolated `artium` profile through its shared writer.
 Hosted callers may list and show their granted hosts, run doctor and submit commands when the host write policy permits.
 They cannot supply configuration, account, trust, secret, identity or worker overrides.
+Hosted runs keep the limits Artium was admitted with: a profile with `maxTimeoutSeconds` is refused as an unknown field, and a command may run for at most 600 seconds.
 The matching Artium admission change must be installed alongside this artifact; stock Artium does not admit it.
 The matching host extension provides `/admin/ssh` for confirmed, revision-checked host, trust, binding and grant changes.
 The corresponding authenticated APIs live under `/v1/admin/ssh/`.
@@ -152,6 +153,7 @@ Ctrl+C requests cancellation of the accepted execution ID.
 - Commands must contain 1-16384 UTF-8 bytes and no NUL.
   With native `--sudo` the limit applies to the command after the `sudo -n` wrapper quotes it.
 - Known managed secrets and encoded variants are rejected before dispatch.
+  Native runs also reject them at shifted base64 offsets, while hosted runs send such a command and still withhold such output.
 - No local shell is invoked; the exact command text is sent to the remote SSH exec channel.
 - Remote stdin is closed without forwarding input, and both output streams continue draining, except for the hosted sudo password exchange described above.
 - Native Ctrl+C requests cancellation through the private worker.
@@ -274,6 +276,7 @@ A remote exit such as 7 produces the same CLI exit code.
 The default command deadline is 60 seconds, adjustable with `--timeout 1s` through `600s` within host ceilings.
 A profile can raise or lower the upper bound with `maxTimeoutSeconds`, from 1 through 86400 seconds.
 Without `--timeout`, a lower `maxTimeoutSeconds` becomes the deadline.
+The setting applies to native runs only.
 Both streams are drained, retaining up to 65536 bytes each by default.
 `--output-limit <bytes>` sets retention from 0 through 1048576 bytes per stream, subject to managed host ceilings.
 Retained text is a complete UTF-8 prefix of sanitized output, independent of SSH chunk boundaries.

@@ -40,8 +40,9 @@ export function profileSecrets(profile: Profile, first?: 'passphrase' | 'status'
 const validate = new Ajv({ strict: false }).compile<Profile>(schema)
 const profileName = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/
 
-export function validateProfile(value: unknown): Profile {
-  if (!validate(value) || value.allowedAddresses.some(address => !isIP(address))) {
+// maxTimeoutSeconds is a native setting. Hosted profiles keep refusing it, so the host's own ceiling stays the only one.
+export function validateProfile(value: unknown, native = false): Profile {
+  if (!validate(value) || !native && 'maxTimeoutSeconds' in value || value.allowedAddresses.some(address => !isIP(address))) {
     throw new SshError('CONFIG_INVALID', 'Invalid SSH profile; use the packaged credential schema. Secret fields require env or file references.')
   }
   return value
@@ -89,7 +90,7 @@ export function readPrivateFile(file: string, secret: boolean): string {
   } finally { closeSync(descriptor) }
 }
 
-export function loadConfiguration(file: string): Configuration {
+export function loadConfiguration(file: string, native = false): Configuration {
   let value: unknown
   try { value = JSON.parse(readPrivateFile(file, false)) }
   catch (error) {
@@ -105,7 +106,7 @@ export function loadConfiguration(file: string): Configuration {
   }
   for (const [name, profile] of Object.entries(config.profiles)) {
     if (!profileName.test(name)) throw new SshError('CONFIG_INVALID', 'Invalid profile name.')
-    validateProfile(profile)
+    validateProfile(profile, native)
   }
   if (config.defaultProfile !== undefined && (typeof config.defaultProfile !== 'string'
     || !Object.hasOwn(config.profiles, config.defaultProfile))) throw new SshError('CONFIG_INVALID', 'Default profile does not exist.')

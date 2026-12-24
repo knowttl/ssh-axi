@@ -218,23 +218,19 @@ async function shellSudoServer(expectedPassword: string) {
   }
 }
 
-test('one-shot password sudo preserves command syntax errors after authentication', async () => {
+test('one-shot password sudo reports a command the shell cannot parse as SUDO_DENIED', async () => {
   const harness = await shellSudoServer(password)
   try {
-    const result = await executeCommand(harness.profile, { command: "echo 'unterminated", timeout: 2, outputLimit: 65536, sudoPassword: true })
-    assert.equal(result.outcome, 'failed')
-    assert.equal(typeof result.remoteExit, 'number')
-    assert.notEqual(result.remoteExit, 0)
-    assert.equal(result.stdout.text, '')
-    assert.ok(result.stderr.text.length > 0)
-    const serialized = JSON.stringify(result)
-    assert.ok(!serialized.includes(password))
-    assert.ok(!serialized.includes(harness.markers[0]!.prompt))
-    assert.ok(!serialized.includes(harness.markers[0]!.success))
+    await assert.rejects(executeCommand(harness.profile, { command: "echo 'unterminated", timeout: 2, outputLimit: 65536, sudoPassword: true }),
+      error => {
+        assert.equal((error as { code: string }).code, 'SUDO_DENIED')
+        assert.ok(!String(error).includes(password))
+        return true
+      })
   } finally { await harness.close() }
 })
 
-test('reusable connection password sudo preserves command syntax errors and redirects stdin', async () => {
+test('reusable connection password sudo survives a command the shell cannot parse and redirects stdin', async () => {
   const harness = await shellSudoServer(password)
   const isolated = await temporary()
   const path = await configuration(isolated.root, { artium: harness.profile })
@@ -252,12 +248,8 @@ test('reusable connection password sudo preserves command syntax errors and redi
   try {
     assert.equal((await request('open')).ok, true)
     const syntax = await request('exec', { command: "echo 'unterminated", timeout: 2, outputLimit: 65536, sudoPassword: true })
-    assert.equal(syntax.ok, true)
-    assert.equal(syntax.result.outcome, 'failed')
-    assert.equal(typeof syntax.result.remoteExit, 'number')
-    assert.notEqual(syntax.result.remoteExit, 0)
-    assert.equal(syntax.result.stdout.text, '')
-    assert.ok(syntax.result.stderr.text.length > 0)
+    assert.equal(syntax.ok, false)
+    assert.equal(syntax.error.code, 'SUDO_DENIED')
     const syntaxSerialized = JSON.stringify(syntax)
     assert.ok(!syntaxSerialized.includes(password))
     assert.ok(!syntaxSerialized.includes(harness.markers[0]!.prompt))

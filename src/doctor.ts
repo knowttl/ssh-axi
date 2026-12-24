@@ -9,16 +9,17 @@ import { checkCommand, containsSecret, secretPatterns } from './output.js'
 
 // Both native and hosted callers use this one-shot supervisor. Artium supplies
 // only the selected binding's profile; no public caller can supply worker state.
-export async function doctor(profile: Profile): Promise<{ authenticated: true, address: string }> {
-  return supervise(profile) as Promise<{ authenticated: true, address: string }>
+// Only the standalone CLI passes native, so no profile or request can select its rules.
+export async function doctor(profile: Profile, native = false): Promise<{ authenticated: true, address: string }> {
+  return supervise(profile, native) as Promise<{ authenticated: true, address: string }>
 }
 
-export async function executeCommand(profile: Profile, settings: ExecutionSettings, signal?: AbortSignal): Promise<ExecutionResult> {
+export async function executeCommand(profile: Profile, settings: ExecutionSettings, signal?: AbortSignal, native = false): Promise<ExecutionResult> {
   assertWritable()
-  return supervise(profile, settings, signal) as Promise<ExecutionResult>
+  return supervise(profile, native, settings, signal) as Promise<ExecutionResult>
 }
 
-async function supervise(profile: Profile, settings?: ExecutionSettings, signal?: AbortSignal): Promise<unknown> {
+async function supervise(profile: Profile, native: boolean, settings?: ExecutionSettings, signal?: AbortSignal): Promise<unknown> {
   const secrets = profileSecrets(profile)
   const values = secrets.map(secret => secret.value ?? '')
   if (settings) checkCommand(settings.command, values)
@@ -59,7 +60,7 @@ async function supervise(profile: Profile, settings?: ExecutionSettings, signal?
         }
         else reject(value?.error ? new SshError(value.error.code, value.error.message) : new SshError('WORKER_FAILED', 'The private SSH probe stopped without a result.'))
       })
-      child.send({ revision: 1, operation: settings ? 'exec' : 'doctor', ...(settings ? { settings } : {}), profile: workerProfile })
+      child.send({ revision: 1, operation: settings ? 'exec' : 'doctor', ...(settings ? { settings } : {}), profile: workerProfile, ...(native ? { native } : {}) })
       if (signal?.aborted) cancel()
     })
   } finally { await rm(directory, { recursive: true, force: true }) }

@@ -11,9 +11,9 @@ export async function executeNative(host: string, profile: Profile, parsed: Retu
   if (typeof parsed.values.command !== 'string') throw new SshError('USAGE', 'Use --command <text>.', 2)
   assertWritable()
   const timeout = parsed.values.timeout === undefined ? Math.min(parsed.timeout, profile.maxTimeoutSeconds ?? defaultMaxTimeout) : parsed.timeout
-  validateSettings({ command: parsed.values.command, timeout, outputLimit: parsed.outputLimit }, profile)
+  validateSettings({ command: parsed.values.command, timeout, outputLimit: parsed.outputLimit }, profile, true)
   // Shell quoting below can hide a secret that contains a quote, and makes an empty command non-empty.
-  checkCommand(parsed.values.command, profileSecrets(profile).map(secret => secret.value ?? ''))
+  checkCommand(parsed.values.command, profileSecrets(profile).map(secret => secret.value ?? ''), true)
   const sudo = parsed.values.sudo === true
   // Native sudo never sends a password, so the remote sudoers policy decides and sudo -n reports its own refusal.
   const command = sudo ? `sudo -n -- /bin/sh -c '${parsed.values.command.replaceAll("'", "'\\''")}'` : parsed.values.command
@@ -25,7 +25,7 @@ export async function executeNative(host: string, profile: Profile, parsed: Retu
   process.once('SIGINT', cancel)
   try {
     return { id, host, account: profile.username, sudo, connectionId: null, startedAt,
-      ...await executeCommand(profile, { command, timeout, outputLimit: parsed.outputLimit }, cancellation.signal),
+      ...await executeCommand(profile, { command, timeout, outputLimit: parsed.outputLimit }, cancellation.signal, true),
       finishedAt: new Date().toISOString(), help: ['Inspect remote state before retrying an uncertain execution. No automatic replay.'] }
   } finally { process.off('SIGINT', cancel) }
 }

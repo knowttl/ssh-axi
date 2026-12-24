@@ -22,7 +22,7 @@ export async function main(args: readonly string[]): Promise<void> {
   const json = args.includes('--json')
   const output = (value: unknown) => console.log(json ? JSON.stringify(value) : encode(value as Record<string, unknown>))
   try {
-    const parsed = parseArguments(args)
+    const parsed = parseArguments(args, true)
     if (parsed.help) {
       output(commandHelp(parsed.command))
       return
@@ -30,7 +30,7 @@ export async function main(args: readonly string[]): Promise<void> {
     const path = configPath(parsed.config)
     if (parsed.command === 'config path') { output({ path }); return }
     if (parsed.command.startsWith('execution ') || parsed.command.startsWith('connection ')) throw new SshError('HOSTED_REQUIRED', 'Use artium-axi ssh-axi for managed connections and executions.')
-    const config = loadConfiguration(path)
+    const config = loadConfiguration(path, true)
     if (['', 'host list', 'profile list'].includes(parsed.command)) {
       const hosts = Object.entries(config.profiles).map(([name, profile]) => projection(name, profile))
       output({ ...(parsed.command === '' ? { bin: displayPath(resolve(fileURLToPath(new URL('./main.js', import.meta.url)))),
@@ -57,7 +57,7 @@ export async function main(args: readonly string[]): Promise<void> {
         ...Object.fromEntries(secrets.map(secret => [`${secret.name}Source`, secret.source])), network: 'not checked' })
       return
     }
-    output({ host: selected.name, ...await doctor(selected.profile), commandsExecuted: 0 })
+    output({ host: selected.name, ...await doctor(selected.profile, true), commandsExecuted: 0 })
   } catch (error) {
     const safe = error instanceof SshError ? error : new SshError('INTERNAL_ERROR', 'The SSH operation failed.')
     output({ error: { code: safe.code, message: safe.message }, help: ['ssh-axi --help'] })

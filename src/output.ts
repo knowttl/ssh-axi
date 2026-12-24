@@ -2,10 +2,10 @@ import { SshError } from './errors.js'
 
 // Share the same vocabulary at command admission, worker output and the parent
 // boundary. Values never become diagnostics or persisted scanner state.
-export function secretPatterns(secrets: readonly string[]): string[] {
+export function secretPatterns(secrets: readonly string[], shifted = true): string[] {
   return [...new Set(secrets.filter(Boolean).flatMap(secret => {
     const values = [secret, ...secret.split(/\r?\n/).filter(line => line.length >= 16)]
-    return values.flatMap(value => [value, JSON.stringify(value).slice(1, -1), ...encodedCores(value),
+    return values.flatMap(value => [value, JSON.stringify(value).slice(1, -1), ...(shifted ? encodedCores(value) : []),
       encodeURIComponent(value), Buffer.from(value).toString('base64'), Buffer.from(value).toString('base64url'),
       Buffer.from(value).toString('hex'), Buffer.from(value).toString('hex').toUpperCase(),
       [...value].map(character => `\\u${character.charCodeAt(0).toString(16).padStart(4, '0')}`).join('')])
@@ -25,11 +25,13 @@ export function containsSecret(value: string, patterns: readonly string[]): bool
     || /-----BEGIN [A-Z ]*PRIVATE KEY-----|(?:Bearer |gh[pousr]_|github_pat_)[A-Za-z0-9_./+=-]{16,}/i.test(value)
 }
 
-export function checkCommand(command: string, secrets: readonly string[]): void {
+// Output is always withheld at shifted base64 offsets. A command is refused for them only in a
+// native run, so Artium, which also imports this check into its server, admits what it did before.
+export function checkCommand(command: string, secrets: readonly string[], native = false): void {
   if (command.includes('\0') || Buffer.byteLength(command) > 16 * 1024 || !command.length) {
     throw new SshError('COMMAND_INVALID', 'Commands must contain 1-16384 UTF-8 bytes and no NUL.', 2)
   }
-  if (containsSecret(command, secretPatterns(secrets))) throw new SshError('SECRET_IN_COMMAND', 'Command contains protected material. The command was not dispatched.')
+  if (containsSecret(command, secretPatterns(secrets, native))) throw new SshError('SECRET_IN_COMMAND', 'Command contains protected material. The command was not dispatched.')
 }
 
 export class Output {
