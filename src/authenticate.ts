@@ -3,7 +3,8 @@ import { randomBytes } from 'node:crypto'
 import { BlockList, isIP, connect, type Socket } from 'node:net'
 import ssh2 from 'ssh2'
 import { SshError } from './errors.js'
-import { defaultMaxTimeout, profileSecrets, type Profile } from './profile.js'
+import { defaultMaxTimeout } from './arguments.js'
+import { profileSecrets, type Profile } from './profile.js'
 import { checkCommand, containsSecret, Output, secretPatterns } from './output.js'
 
 export const AUTHENTICATION_DEADLINE_MS = 15_000

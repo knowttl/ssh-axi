@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { fork } from 'node:child_process'
 import { once } from 'node:events'
+import { readFileSync } from 'node:fs'
 import { parseArguments } from '../dist/arguments.js'
 import { checkCommand } from '../dist/output.js'
 import { execute, openTransport, validateSettings, type ExecutionSettings } from '../dist/authenticate.js'
@@ -148,6 +149,12 @@ test('the parser Artium imports keeps the 600 second ceiling without any hosted 
   for (const timeout of ['601s', '3600', '86400s']) {
     assert.throws(() => parse(timeout), { code: 'USAGE', message: 'Use --timeout 1s-600s and --output-limit 0-1048576 (bytes).' })
   }
+})
+
+test('the modules Artium imports load no package', () => {
+  const imports = (file: URL): string[] => [...readFileSync(file, 'utf8').matchAll(/^(?:import|export) (?:[^'"]* from )?['"]([^'"]+)['"]/gm)]
+    .flatMap(([, name]) => name!.startsWith('.') && name!.endsWith('.js') ? imports(new URL(name!, file)) : [name!])
+  for (const module of ['arguments', 'output']) assert.deepEqual(imports(new URL(`../dist/${module}.js`, import.meta.url)).filter(name => !name.startsWith('.') && !name.startsWith('node:')), [], module)
 })
 
 test('password sudo sends the command line that existing sudoers rules match', async () => {

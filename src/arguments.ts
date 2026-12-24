@@ -1,8 +1,8 @@
 import schema from '../axi-credential.schema.json' with { type: 'json' }
 import { SshError } from './errors.js'
-import { defaultMaxTimeout } from './profile.js'
 
 export const commands: Record<string, { arguments: number, effect: string, description: string, flags?: Record<string, string> }> = schema['x-commands']
+export const defaultMaxTimeout = 600
 export const maxTimeoutCeiling = 86400
 export const flagHelp = '--json, --help, --config <absolute-path>, --profile <name>'
 
