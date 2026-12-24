@@ -28,14 +28,16 @@ export function commandHelp(command: string, hosted = false) {
     ...(managed ? { availability: 'Managed (Artium) only; use artium-axi ssh-axi.' } : {}),
     ...(command === '' ? { commands: Object.keys(commands).filter(Boolean).map(name => `${name}${isManaged(name) ? ' (managed, Artium only)' : ''}`) } : {}),
     flags: (hosted ? '--json, --help' : flagHelp) + Object.entries(definition.flags ?? {}).map(([key, type]) => `, --${key}${type === 'boolean' ? '' : ' <value>'}`).join(''),
-    ...(command === 'exec' ? { defaults: { timeout: '60s, or maxTimeoutSeconds if the profile sets it lower', maxTimeout: `${defaultMaxTimeout}s unless the profile sets maxTimeoutSeconds`, outputLimit: '65536 bytes', detach: false, sudo: false } } : {}),
+    ...(command === 'exec' ? { defaults: { ...(hosted ? { timeout: '60s' } : { timeout: '60s, or maxTimeoutSeconds if the profile sets it lower', maxTimeout: `${defaultMaxTimeout}s unless the profile sets maxTimeoutSeconds` }), outputLimit: '65536 bytes', detach: false, sudo: false } } : {}),
     ...(command === 'exec' && !hosted ? { sudo: 'Native --sudo runs sudo -n without a password, so the host sudoers policy decides.' } : {}),
     examples: command === '' ? ['ssh-axi host list', 'ssh-axi doctor <host>', 'ssh-axi config path']
       : [`${invocation} ${usage}`, `${invocation} ${usage} --json`],
   }
 }
 
-export function parseArguments(args: readonly string[]) {
+// Artium also imports this parser into its own server and client, where nothing marks a hosted run.
+// The standalone CLI therefore opts in to the wider timeout range.
+export function parseArguments(args: readonly string[], native = false) {
   let prefix = 0
   while (['--json', '--help', '--config', '--profile'].includes(args[prefix]!)) prefix += ['--config', '--profile'].includes(args[prefix]!) ? 2 : 1
   const commandName = args[prefix] === 'exec' || args[prefix] === 'doctor' ? args[prefix]! : args.slice(prefix, prefix + 2).join(' ')
@@ -83,8 +85,9 @@ export function parseArguments(args: readonly string[]) {
   const timeout = typeof timeoutValue === 'string' && /^\d+s?$/.test(timeoutValue) ? Number(timeoutValue.replace(/s$/, '')) : NaN
   const outputValue = values['output-limit'] ?? '65536'
   const outputLimit = typeof outputValue === 'string' && /^\d+$/.test(outputValue) ? Number(outputValue) : NaN
-  if (command === 'exec' && (!Number.isInteger(timeout) || timeout < 1 || timeout > maxTimeoutCeiling || !Number.isInteger(outputLimit) || outputLimit < 0 || outputLimit > 1024 * 1024)) {
-    throw new SshError('USAGE', `Use --timeout 1s-${maxTimeoutCeiling}s, within the profile's maxTimeoutSeconds (default ${defaultMaxTimeout}s), and --output-limit 0-1048576 (bytes).`, 2)
+  const ceiling = native ? maxTimeoutCeiling : defaultMaxTimeout
+  if (command === 'exec' && (!Number.isInteger(timeout) || timeout < 1 || timeout > ceiling || !Number.isInteger(outputLimit) || outputLimit < 0 || outputLimit > 1024 * 1024)) {
+    throw new SshError('USAGE', `Use --timeout 1s-${ceiling}s${native ? `, within the profile's maxTimeoutSeconds (default ${defaultMaxTimeout}s),` : ''} and --output-limit 0-1048576 (bytes).`, 2)
   }
   return { command, json, help, config, profile, values, timeout, outputLimit, id: positional[count] }
 }

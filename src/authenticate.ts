@@ -37,11 +37,11 @@ export async function execute(profile: Profile, settings: ExecutionSettings, sig
   finally { await connection.close() }
 }
 
-export function validateSettings(settings: ExecutionSettings, profile: Profile) {
+export function validateSettings(settings: ExecutionSettings, profile: Profile, native = false) {
   const maxTimeout = profile.maxTimeoutSeconds ?? defaultMaxTimeout
   if (!Number.isInteger(settings.timeout) || settings.timeout < 1 || settings.timeout > maxTimeout
     || !Number.isInteger(settings.outputLimit) || settings.outputLimit < 0 || settings.outputLimit > 1024 * 1024) {
-    throw new SshError('USAGE', `Timeout must be 1-${maxTimeout} seconds for this profile (set maxTimeoutSeconds to change it) and output limit 0-1048576 bytes.`, 2)
+    throw new SshError('USAGE', `Timeout must be 1-${maxTimeout} seconds${native ? ' for this profile (set maxTimeoutSeconds to change it)' : ''} and output limit 0-1048576 bytes.`, 2)
   }
   if (settings.sudoPassword !== undefined && typeof settings.sudoPassword !== 'boolean') throw new SshError('USAGE', 'Sudo password mode must be a boolean.', 2)
 }
@@ -151,8 +151,9 @@ export async function openTransport(profile: Profile, signal?: AbortSignal) {
       }
       const promptValue = settings.sudoPassword ? nonce() : undefined
       const successValue = promptValue ? nonce(promptValue) : undefined
-      const shellCommand = successValue ? `printf %s ${successValue}; exec </dev/null; exec /bin/sh -c -- "$1"` : ''
-      const command = promptValue ? `sudo -S -k -p ${promptValue} -- /bin/sh -c '${shellCommand}' _ '${settings.command.replaceAll("'", "'\\''")}'` : settings.command
+      // The remote sudoers policy matches this text, so its form is part of the hosted contract.
+      const shellCommand = successValue ? `printf %s ${successValue}; exec </dev/null; ${settings.command}` : ''
+      const command = promptValue ? `sudo -S -k -p ${promptValue} -- /bin/sh -c '${shellCommand.replaceAll("'", "'\\''")}'` : settings.command
       return new Promise((resolve, reject) => {
         let finished = false
         let channel: ssh2.ClientChannel | undefined
