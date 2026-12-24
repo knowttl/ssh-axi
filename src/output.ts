@@ -5,11 +5,19 @@ import { SshError } from './errors.js'
 export function secretPatterns(secrets: readonly string[]): string[] {
   return [...new Set(secrets.filter(Boolean).flatMap(secret => {
     const values = [secret, ...secret.split(/\r?\n/).filter(line => line.length >= 16)]
-    return values.flatMap(value => [value, JSON.stringify(value).slice(1, -1),
+    return values.flatMap(value => [value, JSON.stringify(value).slice(1, -1), ...encodedCores(value),
       encodeURIComponent(value), Buffer.from(value).toString('base64'), Buffer.from(value).toString('base64url'),
       Buffer.from(value).toString('hex'), Buffer.from(value).toString('hex').toUpperCase(),
       [...value].map(character => `\\u${character.charCodeAt(0).toString(16).padStart(4, '0')}`).join('')])
   }))]
+}
+
+// Base64 of a longer text can carry the secret at any of three byte alignments.
+function encodedCores(value: string): string[] {
+  const bytes = Buffer.from(value)
+  if (bytes.length < 8) return []
+  return [0, 1, 2].flatMap(offset => (['base64', 'base64url'] as const).map(encoding => Buffer.concat([Buffer.alloc(offset), bytes]).toString(encoding)
+    .slice(Math.ceil(offset * 8 / 6), Math.floor((offset + bytes.length) * 8 / 6))))
 }
 
 export function containsSecret(value: string, patterns: readonly string[]): boolean {

@@ -85,7 +85,7 @@ test('hosted exec help describes the requested command without selecting credent
   const help = JSON.parse(stdout)
   assert.equal(help.description, commands.exec!.description)
   assert.match(help.flags, /--command <value>/)
-  assert.equal(help.defaults.timeout, '60s')
+  assert.equal(help.defaults.timeout, '60s, or maxTimeoutSeconds if the profile sets it lower')
   assert.deepEqual(help.examples, [
     'artium-axi ssh-axi exec <host> --command <text> --confirm',
     'artium-axi ssh-axi exec <host> --command <text> --confirm --json',
@@ -372,6 +372,24 @@ test('installed exec --sudo checks the command before shell quoting can change i
       assert.ok(!(result.stdout + result.stderr).includes(secret))
     }
     assert.deepEqual(server.observations.commandBytes, [])
+  } finally { await server.close(); await isolated.close() }
+})
+
+test('installed exec refuses read-only before reading the credential, fits the default timeout and checks the quoted --sudo length', async () => {
+  const server = await peer(false, '127.0.0.1', 0, (_command, stream) => { stream.exit(0); stream.end() })
+  const isolated = await temporary()
+  try {
+    const path = await configuration(isolated.root, { fixture: { ...server.profile, maxTimeoutSeconds: 30 } })
+    const exec = (args: string[], extra: NodeJS.ProcessEnv = {}) => cli(['exec', 'fixture', ...args, '--config', path, '--json'], extra)
+    const refused = await exec(['--command', 'fixture:refused'], { SSH_AXI_READ_ONLY: '1', TEST_PRIVATE_KEY: '' })
+    assert.equal(JSON.parse(refused.stdout).error.code, 'READ_ONLY')
+    const defaulted = await exec(['--command', 'fixture:defaulted'])
+    assert.equal(defaulted.code, 0, defaulted.stdout + defaulted.stderr)
+    const quoted = await exec(['--sudo', '--command', "'".repeat(4100)])
+    assert.equal(quoted.code, 2, quoted.stdout)
+    assert.match(JSON.parse(quoted.stdout).error.message, /With --sudo the quoted command must fit in 16384 UTF-8 bytes\. This one needs 16424\./)
+    assert.deepEqual(server.observations.commandBytes, ['fixture:defaulted'])
+    assert.equal(server.observations.transports, 1)
   } finally { await server.close(); await isolated.close() }
 })
 

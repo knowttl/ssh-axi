@@ -82,6 +82,7 @@ test('missing status is unknown and retained output remains capped while both st
 
 for (const [name, canary] of [
   ['raw', passphrase], ['encoded', Buffer.from(passphrase).toString('base64')],
+  ['shifted base64', Buffer.from(`x${passphrase}`).toString('base64')], ['shifted base64url', Buffer.from(`xy${passphrase}?`).toString('base64url')],
   ['escaped', JSON.stringify(privateKey).slice(1, -1)], ['PEM', privateKey.split('\n')[0]!],
 ] as const) test(`split ${name} secret output is withheld even after retention fills`, async () => {
   const server = await peer(false, '127.0.0.1', 0, (_command, stream) => {

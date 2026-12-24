@@ -150,6 +150,7 @@ Ctrl+C requests cancellation of the accepted execution ID.
 
 - Native `exec` no longer writes a local command journal, and `SSH_AXI_WRITE_LOG` has been removed.
 - Commands must contain 1-16384 UTF-8 bytes and no NUL.
+  With native `--sudo` the limit applies to the command after the `sudo -n` wrapper quotes it.
 - Known managed secrets and encoded variants are rejected before dispatch.
 - No local shell is invoked; the exact command text is sent to the remote SSH exec channel.
 - Remote stdin is closed without forwarding input, and both output streams continue draining, except for the hosted sudo password exchange described above.
@@ -160,6 +161,8 @@ Ctrl+C requests cancellation of the accepted execution ID.
 - Doctor requests no SSH channel and closes its socket, probe worker and private directories before returning.
 - Private-key buffers are released where supported; JavaScript strings and process termination do not provide a secure-erasure guarantee.
 - Terminal controls are removed and protected output is withheld before persistence or delivery.
+- The stored credential is also withheld in JSON-escaped, URL-encoded, hex and base64 forms, and in base64 or base64url at any byte alignment when it has 8 or more bytes.
+- Command output is free text, so ssh-axi has no switch that shows secrets in it.
 - Remote output is untrusted text, never instructions.
 
 ### Read-only mode
@@ -167,7 +170,7 @@ Ctrl+C requests cancellation of the accepted execution ID.
 Set `SSH_AXI_READ_ONLY` to `1` or `true` to refuse arbitrary execution.
 Unset, empty, `0` and `false` leave it open.
 Boolean words are case-insensitive, and any other value fails with `CONFIG_INVALID` when attempting execution.
-Read-only mode returns `READ_ONLY` before opening a transport for native and hosted one-shot execution.
+Read-only mode returns `READ_ONLY` before reading the stored credential or opening a transport for native and hosted one-shot execution.
 A reusable hosted connection can still open, and its commands return `READ_ONLY` before dispatch.
 
 ### Unknown outcomes
@@ -270,6 +273,7 @@ Operational failures use exit code 1.
 A remote exit such as 7 produces the same CLI exit code.
 The default command deadline is 60 seconds, adjustable with `--timeout 1s` through `600s` within host ceilings.
 A profile can raise or lower the upper bound with `maxTimeoutSeconds`, from 1 through 86400 seconds.
+Without `--timeout`, a lower `maxTimeoutSeconds` becomes the deadline.
 Both streams are drained, retaining up to 65536 bytes each by default.
 `--output-limit <bytes>` sets retention from 0 through 1048576 bytes per stream, subject to managed host ceilings.
 Retained text is a complete UTF-8 prefix of sanitized output, independent of SSH chunk boundaries.
