@@ -28,7 +28,7 @@ export function commandHelp(command: string, hosted = false) {
     ...(managed ? { availability: 'Managed (Artium) only; use artium-axi ssh-axi.' } : {}),
     ...(command === '' ? { commands: Object.keys(commands).filter(Boolean).map(name => `${name}${isManaged(name) ? ' (managed, Artium only)' : ''}`) } : {}),
     flags: (hosted ? '--json, --help' : flagHelp) + Object.entries(definition.flags ?? {}).map(([key, type]) => `, --${key}${type === 'boolean' ? '' : ' <value>'}`).join(''),
-    ...(command === 'exec' ? { defaults: { timeout: '60s', maxTimeout: `${defaultMaxTimeout}s unless the profile sets maxTimeoutSeconds`, outputLimit: '65536 bytes', detach: false, sudo: false } } : {}),
+    ...(command === 'exec' ? { defaults: { timeout: '60s, or maxTimeoutSeconds if the profile sets it lower', maxTimeout: `${defaultMaxTimeout}s unless the profile sets maxTimeoutSeconds`, outputLimit: '65536 bytes', detach: false, sudo: false } } : {}),
     ...(command === 'exec' && !hosted ? { sudo: 'Native --sudo runs sudo -n without a password, so the host sudoers policy decides.' } : {}),
     examples: command === '' ? ['ssh-axi host list', 'ssh-axi doctor <host>', 'ssh-axi config path']
       : [`${invocation} ${usage}`, `${invocation} ${usage} --json`],
