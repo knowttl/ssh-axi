@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.2.2](https://github.com/knowttl/ssh-axi/compare/ssh-axi-v0.2.1...ssh-axi-v0.2.2) (2026-12-24)
+
+
+### Bug Fixes
+
+* keep the earlier rules in hosted runs ([#51](https://github.com/knowttl/ssh-axi/issues/51)) ([344ffd6](https://github.com/knowttl/ssh-axi/commit/344ffd63a81d297461a1816a5af3d0ee765028b9))
+* load no package with the argument parser ([#53](https://github.com/knowttl/ssh-axi/issues/53)) ([6f9a1df](https://github.com/knowttl/ssh-axi/commit/6f9a1dfe3eac3e124c614d78b6e805712c93689e))
+
 ## [0.2.1](https://github.com/knowttl/ssh-axi/compare/ssh-axi-v0.2.0...ssh-axi-v0.2.1) (2026-12-24)
 
 
